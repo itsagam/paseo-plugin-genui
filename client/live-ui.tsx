@@ -437,9 +437,9 @@ export function SpecBlockView({
   if (result.program !== null) lastGood.current = result;
   const shown = lastGood.current;
 
-  const data = useLoadedData(scope, shown?.program ?? null);
+  const data = useLoadedData(scope, shown?.program ?? null, stateKey);
   const loadImage = useImageLoader(scope);
-  const readText = useTextLoader(scope);
+  const readText = useTextLoader(scope, stateKey);
   const loadAudio = useAudioLoader(scope);
 
   if (!shown?.program) {

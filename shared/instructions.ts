@@ -1,148 +1,364 @@
-import {
-  ACTIONS,
-  callSignature,
-  COMPONENTS,
-  componentSignature,
-  type ComponentGroup,
-  type ComponentName,
-} from "./core/catalog";
+import { ACTIONS, callSignature, COMPONENTS, type ComponentName } from "./core/catalog";
 
-function componentLines(groups: readonly ComponentGroup[]): string {
-  const lines = new Map<ComponentGroup, string[]>(groups.map((group) => [group, []]));
-  for (const name of Object.keys(COMPONENTS) as ComponentName[]) {
-    lines.get(COMPONENTS[name].group)?.push(componentSignature(name));
-  }
-  return [...lines].map(([group, entries]) => `${group}: ${entries.join(" · ")}`).join("\n");
+/** A block the instructions can teach: a component, or the ```app fence. */
+export type BlockName = ComponentName | "app";
+
+/** Blocks every card is built from; always taught, so the settings offer no switch for them. */
+export const ALWAYS_TAUGHT: readonly BlockName[] = ["Card", "Row", "Stack", "Text", "Button"];
+
+/** Blocks that need web lookups; left out of the instructions while those are off. */
+export const WEB_BLOCKS: readonly BlockName[] = ["ImageSearch", "Map"];
+
+/**
+ * One block as the instructions teach it: [block, what it shows, shape].
+ * An empty `what` lists the bare signature; a missing `shape` takes the catalog summary, and "" drops it.
+ */
+type Pick = readonly [block: BlockName, what: string, shape?: string];
+
+/**
+ * Every block once, under what it shows, topics and blocks most used first. This list is both the
+ * guide to choosing a block and the reference for writing it, so a block's job and its call sit together.
+ */
+const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[] }[] = [
+  {
+    topic: "Layout",
+    picks: [
+      ["Card", ""],
+      ["Row", ""],
+      ["Stack", ""],
+      ["Grid", ""],
+      ["Details", "long extras the user may skip, closed"],
+      ["Tabs", "parallel views of one thing"],
+      ["Divider", ""],
+      ["Carousel", ""],
+    ],
+  },
+  {
+    topic: "Text",
+    picks: [
+      ["Text", ""],
+      ["List", "side notes, caveats, trade-offs, observations, a tone on each"],
+      ["Callout", "one warning the user must not miss"],
+      ["Badge", ""],
+      ["Icon", ""],
+    ],
+  },
+  {
+    topic: "Code",
+    picks: [
+      ["Snippet", "lines the user asks to see, or a claim rests on; look them up right before, as edits shift them"],
+      ["Diagram", "how something works: a flow, a request or render path, a lifecycle"],
+      ["Steps", "an ordered sequence or procedure, file:line in each detail"],
+      ["Tree", "structure: folders, class maps, nested settings"],
+      ["File", "a file to open"],
+      ["Code", "code that is in no file"],
+    ],
+  },
+  {
+    topic: "Numbers",
+    picks: [
+      ["Chart", "values across cases, sizes or time: line for series, bar for categories and ratios"],
+      ["Metric", "2-4 headline numbers, in a Row", ""],
+      ["Benchmark", "timings before and after, or A against B"],
+      ["SegmentedBar", "shares of one whole", "{label, value, tone?}"],
+      ["Gauge", "one value against its range", "max defaults to 100"],
+      ["Sparkline", "a trend inside a row"],
+      ["Progress", "how far along something is"],
+    ],
+  },
+  {
+    topic: "Results",
+    picks: [
+      [
+        "Acceptance",
+        "what you checked and how it came out: criteria, a verification, a review verdict",
+        "[{name, status | cells: {column: status | {status, note?, evidence?}}}]; status: passed|failed|blocked|untested|claimed",
+      ],
+      [
+        "Findings",
+        "defects still to fix, from a review, lint or a type check; never passed, fixed or rejected items",
+        "[{severity, title, file?, line?, detail?, fix?, status?: open|fixed|confirmed|rejected}] or Load ESLint JSON, SARIF, tsc output",
+      ],
+      ["Tests", "a test report; a run that fully passed needs only a sentence"],
+      ["Logs", "build, server or command output"],
+      ["StackTrace", "an exception", "any language"],
+      ["Coverage", "test coverage"],
+      ["Pipeline", "a CI run", "Load gh run view <id> --json jobs, or [{name, status, jobs?}]"],
+      ["Dependencies", "outdated or vulnerable packages"],
+      [
+        "Provenance",
+        "which build or revision is installed or deployed where",
+        "[{name, status, facts?: {branch, sha, build, device}}], source to live; expected flags mismatches",
+      ],
+      ["Waterfall", "request or page-load timings"],
+      ["Treemap", "what takes space"],
+      [
+        "Transcript",
+        "transcription or speaker errors",
+        "[{name, words: [{text, start, end, speaker?}]} | {name, text}], the first is the reference; WER",
+      ],
+    ],
+  },
+  {
+    topic: "Changes",
+    picks: [
+      ["Changes", "what you changed, or a commit's changes"],
+      ["Commits", "recent commits"],
+      ["Diff", "an edit you propose to existing lines, its - and + lines copied from the real file"],
+      ["Draft", "new text the user approves before it is written or posted: docs, PR comments, messages", "rendered, with Source and Copy; Load a .md file for long text"],
+      [
+        "PullRequest",
+        "a pull request",
+        'state, checks, review; target: omit for this branch\'s, or a number, "owner/repo#12" or a PR URL',
+      ],
+    ],
+  },
+  {
+    topic: "Images",
+    picks: [
+      ["Image", "a screenshot or image you rely on; opening it with a tool does not show it to the user", "path or https URL"],
+      ["Compare", "a visual difference: before and after, or output against a reference", "[src | {src, label?}], reference first; wipe, blink, pixel diff"],
+      ["Hotspots", "problems pinned on an image", "{x, y (% across, down), title, text?}"],
+      ["Gallery", "several images"],
+      ["ImageSearch", "a photo of something no file shows", "credited; aspect wide by default"],
+    ],
+  },
+  {
+    topic: "Facts",
+    picks: [
+      ["Table", "items compared on several attributes, cells of a few words, numbers or Badges"],
+      ["KeyValue", "a few named values, a settings readout"],
+      ["Json", "an API response or a big JSON file", "collapsible; Load() it"],
+      ["Timeline", "dated events, a history"],
+      ["Sources", "the pages you read"],
+      ["Entity", "products, places or people, in a Grid", "facts {label: value} open in its detail view"],
+      ["Map", "places or a route"],
+    ],
+  },
+  {
+    topic: "Asking",
+    picks: [
+      ["Button", "2-5 options, one Button each"],
+      ["Other", "a free-form answer beside the options", "queued into the reply"],
+      ["Form", "more than one question"],
+      ["Radio", ""],
+      ["Choice", ""],
+      ["Checklist", ""],
+      ["Select", ""],
+      ["Toggle", ""],
+      ["Input", ""],
+      ["TextArea", ""],
+      ["ListEditor", ""],
+      ["DateInput", ""],
+      ["Rating", ""],
+      ["Plan", "work not started that the user approves first", "[{title, detail?, files?, risk?, estimate?}]"],
+      ["Decision", "approaches weighed against criteria"],
+      ["OptionCards", "options shown as pictures or with details", "{value, title?, detail?, image?, icon?}; a list state picks several"],
+      ["Swatches", "colours"],
+      ["Slider", "a calculation's inputs, the result computed live in a Metric"],
+      ["Stepper", ""],
+      ["EditableTable", "amounts per item the user may change"],
+      ["FollowUps", "next questions, at the end", "a tap sends one"],
+    ],
+  },
+  {
+    topic: "Planning",
+    picks: [
+      ["Board", "tasks or issues", "[{title, status, …}] or Load gh issue list --json"],
+      ["Status", "workstream health"],
+      ["Roadmap", "dated phases"],
+      ["Estimate", "how long work takes"],
+      ["Calendar", "dated items on a month"],
+      ["CalendarHeatmap", "activity per day"],
+      ["Environments", "this project's worktrees", ""],
+      ["Threads", "the status of subagents", "omit ids for this agent's subagents"],
+    ],
+  },
+  {
+    topic: "Other",
+    picks: [
+      ["Walkthrough", "a worked solution", "{title, body, code?, language?} revealed a step at a time"],
+      ["Quiz", "checking understanding"],
+      ["Flashcards", "practice cards"],
+      ["Timer", "a countdown or stopwatch"],
+      ["app", "a game, simulation or custom visual no block draws"],
+    ],
+  },
+];
+
+/** Every block by topic, in the order the instructions list them. */
+export const BLOCK_GROUPS: readonly { readonly group: string; readonly blocks: readonly BlockName[] }[] = TOPICS.map(
+  ({ topic, picks }) => ({ group: topic, blocks: picks.map(([block]) => block) }),
+);
+
+export const ALL_BLOCKS: readonly BlockName[] = BLOCK_GROUPS.flatMap((entry) => entry.blocks);
+
+/** A starting point for coding work: leaves out consumer, learning and calendar blocks. */
+export const CODE_WORK_HIDDEN: readonly BlockName[] = [
+  "Carousel",
+  "Entity",
+  "ImageSearch",
+  "Map",
+  "Calendar",
+  "CalendarHeatmap",
+  "Gauge",
+  "Sparkline",
+  "Rating",
+  "DateInput",
+  "Timer",
+  "Quiz",
+  "Flashcards",
+  "Transcript",
+];
+
+export interface InstructionOptions {
+  readonly webLookups: boolean;
+  readonly extraFolders?: readonly string[];
+  readonly hiddenBlocks?: readonly string[];
 }
 
-const actionList = Object.entries(ACTIONS)
+export function taughtBlocks({ webLookups, hiddenBlocks = [] }: InstructionOptions): ReadonlySet<BlockName> {
+  const hidden = new Set<string>(hiddenBlocks);
+  if (!webLookups) for (const name of WEB_BLOCKS) hidden.add(name);
+  for (const name of ALWAYS_TAUGHT) hidden.delete(name);
+  return new Set(ALL_BLOCKS.filter((name) => !hidden.has(name)));
+}
+
+function describe([block, what, shape]: Pick): string {
+  let call: string;
+  if (block === "app") {
+    call = "```app: a self-contained HTML page (inline CSS/JS, CSS vars --foreground --muted-foreground --border --primary --card; sandboxed, no network)";
+  } else {
+    const spec = COMPONENTS[block];
+    const summary = shape ?? ("summary" in spec ? spec.summary : "");
+    call = summary ? `${callSignature(block, spec)}: ${summary}` : callSignature(block, spec);
+  }
+  return what === "" ? call : `${what} → ${call}`;
+}
+
+/** [the wrong block, the right block, the mistake]: checked before a reply is sent. */
+const MISTAKES: readonly (readonly [BlockName, BlockName, string])[] = [
+  ["Table", "Chart", "numbers across cases or time in a Table belong in a Chart"],
+  ["List", "Acceptance", "checks and their outcomes in a List belong in Acceptance"],
+  ["Text", "Steps", "a numbered list in Text belongs in Steps"],
+  ["Code", "Snippet", "a file's lines in Code belong in a Snippet"],
+  ["Code", "Diff", "an edit in Code belongs in a Diff"],
+];
+
+function blocksSection(taught: ReadonlySet<BlockName>): string {
+  const lines = TOPICS.flatMap(({ topic, picks }) => {
+    const kept = picks.filter(([block]) => taught.has(block));
+    return kept.length === 0 ? [] : [`- ${topic}: ${kept.map(describe).join(" · ")}`];
+  });
+  const mistakes = MISTAKES.filter(([wrong, right]) => taught.has(wrong) && taught.has(right)).map(
+    ([, , text]) => text,
+  );
+  return [
+    "## Blocks, by what they show",
+    "Each block has one job, written before its arrow. For every part of a card, find what it shows below and use that block: it is required whenever it fits, and Text, List, Table and Code are only for what nothing else covers. Choose afresh for each reply instead of reusing the same few blocks.",
+    "(? optional; tone: neutral|good|warn|bad|info)",
+    ...lines,
+    ...(mistakes.length > 0 ? [`Before sending, fix these: ${mistakes.join("; ")}.`] : []),
+  ].join("\n");
+}
+
+const SYNTAX = `## Language
+One statement per line. \`$x = 8\` is state inputs bind to; \`name = expr\` names a value and \`f = (a, b) => expr\` a function; each bare expression renders. JS expressions incl. ** ?: ?? ?. ...spread, destructuring, \`x => { const y = ...; return y }\`, \`\${x}\`, the common list and text methods, Math.*, Object.keys/entries, Number(), String(), JSON.stringify; plus round(x, d), fmt(x, d), sum, Load(path). No if, for or reassignment. Named args go last: Slider($n, 0, 10, label: "N").
+Actions: ${Object.entries(ACTIONS)
   .map(([name, spec]) => callSignature(name, spec))
-  .join(" ");
+  .join(" ")}; a list runs in order; Send posts as the user, with anything queued. A Button's Send text reads as the user's reply. When a reply has several independent choices, give each a Button with Queue and keep Send for the one that finishes it. comments: true lets the user comment on each item, editable: true lets them rewrite it. Plan, Decision, Findings and Form have their own send buttons; add no other.
+Icon names (as in icon: "git-branch"): check x plus minus edit copy trash-2 download external-link play pause rotate-ccw search settings git-branch git-merge git-pull-request bug code terminal file-text folder clock calendar mail lock star pin link eye alert-triangle info globe smartphone laptop cloud layers puzzle.`;
 
-export const REFERENCE_GROUPS: readonly ComponentGroup[] = ["Layout", "Content", "Data", "Project"];
-export const REFERENCE_MORE_GROUPS: readonly ComponentGroup[] = ["Inputs", "Widgets", "Media", "Dev", "Manage"];
+function filesSection(extraFolders: readonly string[]): string {
+  const extra = extraFolders.length > 0 ? `, under ${extraFolders.join(", ")}` : "";
+  return `## Files
+Save what a block reads in \`.genui/\` at the workspace root and pass the relative path, as in Load(".genui/bench.json"): it resolves the same in every shell, and the plugin keeps the folder out of git. Load reads JSON/CSV/TSV/JSONL into lists and objects, and other files (a log, tsc output, markdown) as text; Snippet, Image and Compare read files the same way. Absolute paths work inside the workspace, the system temp folder${extra} and the user's pasted attachments; copy anything else into \`.genui/\` first. Measure with a command or script, write the result to a file and Load it: never retype numbers or output. A new block reads its files afresh, so rewrite a file and show it again.`;
+}
 
-export const UI_REFERENCE = `# Inline UI reference
-The \`\`\`ui language used by the Inline UI section below.
-Syntax: one statement per line. \`$x = 8\` is state inputs bind to; \`name = expr\` names a value and \`f = (a, b) => expr\` a function; each bare expression renders. JS expressions incl. ** ?: ?? ?. ...spread, destructuring, \`x => { const y = ...; return y }\`, \`\${x}\`, the common list and text methods, Math.*, Object.keys/entries, Number(), String(), JSON.stringify; plus round(x, d), fmt(x, d), sum, Load(path). No if, for or reassignment. Named args go last: Slider($n, 0, 10, label: "N").
-Components (? optional; tone: neutral|good|warn|bad|info if meaningful; more in the next section):
-${componentLines(REFERENCE_GROUPS)}
-Actions: ${actionList}; a list runs in order; Send posts as the user, together with anything queued.
-Replies the user builds: when a reply has several independent choices (across cards too), make each a Button with Queue and keep Send for the one that finishes the reply. comments: true lets the user comment on each item, and editable: true lets them rewrite an item's text, before replying; Other() gives a free-form box. Use them where the user may want to adjust what you propose. Plan, Decision, Findings and Form have their own send buttons; do not add another.
-Data: Load("path") reads JSON/CSV/TSV/JSONL from the workspace, "$BB_THREAD_STORAGE/x.json" or /tmp into lists and objects, and other files (a log, tsc output) as text; never retype values a file or command output holds. Snippet and Image read files the same way. Any other path fails to load: copy the file into $BB_THREAD_STORAGE first.
-Games, simulations, custom visuals: write \`\`\`app, a self-contained HTML page (inline CSS/JS, CSS vars --foreground --muted-foreground --border --primary --card; sandboxed, no network).`;
-
-export const UI_REFERENCE_MORE = `# Inline UI reference, continued
-${componentLines(REFERENCE_MORE_GROUPS)}
-Icon names (strings, as in icon: "git-branch"): check x plus minus edit copy trash-2 download external-link play pause rotate-ccw search settings git-branch git-merge git-pull-request bug code terminal file-text folder clock calendar mail sent lock star pin link eye alert-triangle info globe smartphone laptop cloud layers puzzle.`;
-
-const MAP_EXAMPLE = `\`\`\`ui
-Card("Day 1", [Map([{name: "Belém Tower, Lisbon", note: "Opens 9:30"}, {name: "Pena Palace, Sintra"}], route: true)])
-\`\`\``;
-
-export const CODE_WORK_INSTRUCTIONS = `# Inline UI for code work
-Replies here are read in Paseo, which draws these components; pasted output, a markdown table or a plan in prose is the worse answer. Show what you ran with its component, from the file it saved (save as you run, in the format it reads, to $BB_THREAD_STORAGE or /tmp/opencode; /tmp reports load too); never paste or retype output. Tests or a build that fully passed need one sentence; coverage, timings, sizes, dependencies and findings always get their component.
-- tests → Tests: \`vitest run --reporter=json --outputFile=$BB_THREAD_STORAGE/tests.json\`, \`jest --json --outputFile=…\`, JUnit XML
-- a build, server or command log → Logs(Load(log), command, exit code): \`cmd > $BB_THREAD_STORAGE/build.log 2>&1\`
-- an error with a stack → StackTrace(Load(…)) from \`cmd 2> $BB_THREAD_STORAGE/crash.txt\`, or StackTrace(the error text)
-- lint, type errors, a code review → Findings: \`eslint -f json\`, \`tsc --noEmit --pretty false\`, SARIF, \`ruff check --output-format json\`; a review as [{severity, title, file, line, detail, fix}]
-- coverage → Coverage(Load(…)): \`vitest run --coverage --coverage.reporter=lcov --coverage.reportsDirectory=$BB_THREAD_STORAGE/cov\`, then cov/lcov.info; or coverage-summary.json
-- outdated or vulnerable packages → Dependencies: \`npm outdated --json --long\`, \`npm audit --json\`, \`pip list --outdated --format=json\`
-- a CI run → Pipeline: \`gh run view <id> --json name,displayTitle,status,conclusion,event,headBranch,headSha,url,createdAt,updatedAt,jobs\`
-- timings you measured (before/after, A vs B) → Benchmark([{name, before, after, unit}]) or Load(\`hyperfine --export-json\`); a page load → Waterfall(Load(a HAR)); what takes space → Treemap(Load(\`du -k -d 2 <dir>\` or an esbuild metafile))
-- text the user must approve before it is posted (PR comments, replies, messages) → Draft(markdown, title), never Code(…, "markdown")
-- an API response → Json(Load(…)) from \`curl -s -o\`
-- what you changed → Changes(); a commit → Changes(sha); this branch's commits → Commits(); the pull request → PullRequest(); another repo's → PullRequest(its URL); subthreads → Threads()
-- tasks or issues → Board(Load(…)) from \`gh issue list --json number,title,state,labels,assignees,url,updatedAt\`
-- this project's worktrees and their threads → Environments()
-- a plan for work not started (asked for one, or you want approval) → Plan(steps)
-- a choice between options → Decision(options, criteria); how long work takes → Estimate(tasks); workstream health → Status(items); dated phases → Roadmap(items)
-${componentLines(["Evidence"])}
-Examples:
-\`\`\`ui
-Card("npm run build fails", [Logs(Load("$BB_THREAD_STORAGE/build.log"), "npm run build", 2), Findings(Load("$BB_THREAD_STORAGE/tsc.txt"))])
-\`\`\`
-\`\`\`ui
-Card("Review: src/worker/queue.ts", [Findings([{severity: "high", title: "A retry drops the job's payload", file: "src/worker/queue.ts", line: 88, detail: "requeue() passes only the id", fix: "Pass the payload too"}])])
-\`\`\`
-\`\`\`ui
-Card("Audit log for admin actions", [Plan([{title: "Append-only audit table", files: ["db/migrations/0012_audit.sql"], risk: "medium", estimate: "2h"}, {title: "Write an entry from each admin route", estimate: "3h"}])])
-\`\`\`
-\`\`\`ui
-Card("Which queue?", [Decision([{name: "pg-boss", scores: [4, 5], pros: ["Uses our Postgres"]}, {name: "BullMQ", scores: [5, 2], cons: ["Needs Redis"]}], ["Throughput", "Ops cost"])])
-\`\`\`
-\`\`\`ui
-Card("Dark mode", [Estimate([{title: "Theme tokens", low: 0.5, high: 1}, {title: "Audit every screen", low: 1, likely: 2, high: 4}], "d")])
-\`\`\``;
-
-export const AGENT_INSTRUCTIONS = `# Inline UI
-This chat renders \`\`\`ui and \`\`\`app code blocks as live UI, and the user prefers them to markdown. Use them only in replies to the user, including after a task; never in progress notes, files, commits, PR text or tool input.
-Write each ui spec as a \`\`\`ui block in your reply, after the answer sentence. If a block has errors, you get one request to fix it after the turn. The render_ui tool is optional: it checks a spec before showing it, so use it when a spec loads files you have not checked; put the answer sentence in its answer field. \`\`\`app blocks stay in the reply.
-Write \`\`\`ui instead of a markdown table, a comparison of options, a plan (dated items on a Calendar, status or effort as Steps), a series of numbers (chart it), a list of changed files or commits (Changes(), Changes(sha), Commits(), PullRequest() read them from Paseo), or pasted output: save it to $BB_THREAD_STORAGE and Load it into its component (Inline UI for code work, above). For a calculation (how much, what if), make the user's numbers sliders and a list of items with amounts an EditableTable, and compute the result live. To let the user pick, give buttons; to ask more than one question, one Form; never a question tool or a numbered list. When you explain how something works (a flow, a request path, a lifecycle), put it in a \`\`\`ui block, even when asked to be brief: a Diagram of the flow, the steps as Steps({title, detail}) instead of a numbered list in prose, and Snippets of the key lines; file:line references go in the step details. When the user asks to see code or where something is, answer with a Snippet of those lines; to see an image file, an Image. The user never sees what your tools read: a file or image you opened is not on their screen, and pasted code drifts. Open the reply with one plain sentence that gives the answer (previews show only text); the UI carries the rest, so never restate it.
-Match the content: a trip, places or a route → a Map of the stops, beside any day-by-day plan; a physical thing with parts → Hotspots on its image; a worked solution → Walkthrough; products or places → Entity cards in a Grid, the pages you read → Sources; activity per day → CalendarHeatmap; shares of a whole → SegmentedBar; a funnel → Chart("funnel"); colours → Swatches; picture options → OptionCards. Give a Diagram's key nodes details (text or a Snippet) so a click explains them. When the next steps are questions, end with FollowUps.
-Wrap each UI in one Card. Examples:
-\`\`\`ui
-$seats = 10
+/** A short example and the blocks it needs; shown only when all of them are taught. */
+const EXAMPLES: readonly { readonly needs: readonly BlockName[]; readonly code: string }[] = [
+  {
+    needs: ["Diagram", "Steps", "Snippet"],
+    code: `Card("How a login is handled", [
+  Diagram("flowchart LR\\n  B[Browser] -->|POST /login| A[loginHandler]\\n  A --> V{password ok?}\\n  V -->|no| E[401]\\n  V -->|yes| S[create session]", {V: "bcrypt compare (login.ts:22)"}),
+  Steps([{title: "Rate limit", detail: "5 tries a minute per IP (login.ts:14)"}, {title: "Check the password", detail: "a miss returns 401 (login.ts:22)"}]),
+  Snippet("src/auth/login.ts", 12, 34)
+])`,
+  },
+  {
+    needs: ["Metric", "Chart", "Acceptance"],
+    code: `data = Load(".genui/latency.json")
+Card("Latency after the cache change", [
+  Row([Metric("Median", data.median + " ms", tone: "good"), Metric("P99", data.p99 + " ms")]),
+  Chart("line", data.labels, data.series, unit: "ms"),
+  Acceptance([{name: "P99 under 200 ms", status: "passed"}, {name: "No stale reads after a write", status: "untested"}])
+])`,
+  },
+  {
+    needs: ["Tests", "Changes"],
+    code: `Card("Retries on 429", [Tests(Load(".genui/tests.json")), Changes()])`,
+  },
+  {
+    needs: ["Table", "Badge", "List", "Other"],
+    code: `Card("Caching options", [
+  Table(["Option", "Speed", "Ops cost"], [["In memory", Badge("fastest", tone: "good"), "none"], ["Redis", Badge("fast", tone: "good"), "a server"]]),
+  List([{title: "In memory is lost on restart", tone: "warn"}]),
+  Button("Use in memory", Send("Use in memory"), variant: "primary"),
+  Button("Use Redis", Send("Use Redis")),
+  Other()
+])`,
+  },
+  {
+    needs: ["Form", "Radio", "Checklist", "TextArea"],
+    code: `$scope = "fix"
+$checks = []
+$notes = ""
+Card("Before I start", [Form([
+  Radio($scope, [{value: "fix", detail: "Only the crash"}, {value: "refactor", detail: "The crash and the loader around it"}], label: "How far should it go?"),
+  Checklist($checks, ["Unit tests", "A manual run"], label: "What should I check?"),
+  TextArea($notes, label: "Anything else?")
+], submit: "Send answers")])`,
+  },
+  {
+    needs: ["Choice", "Slider", "Metric"],
+    code: `$seats = 10
 $plan = "Pro"
 price = $plan == "Pro" ? 29 : 12
 Card("Estimate", [
   Row([Choice($plan, ["Basic", "Pro"]), Slider($seats, 1, 50, label: "Seats")]),
   Metric("Total", "$" + fmt(price * $seats)),
   Button("Go with " + $plan, Send("Go with " + $plan), variant: "primary")
-])
-\`\`\`
-\`\`\`ui
-Card("How a login is handled", [
-  Diagram("flowchart LR\\n  B[Browser] -->|POST /login| A[loginHandler]\\n  A --> V{password ok?}\\n  V -->|no| E[401]\\n  V -->|yes| S[create session]"),
-  Steps([{title: "Rate limit", detail: "5 tries a minute per IP (login.ts:14)"}, {title: "Check the password", detail: "bcrypt compare; a miss returns 401 (login.ts:22)"}, {title: "Create the session", detail: "httpOnly cookie, 30 days (session.ts:8)"}]),
-  Snippet("src/auth/login.ts", 12, 34)
-])
-\`\`\`
-\`\`\`ui
-Card("Retries on 429", [Changes(), Tests(Load("$BB_THREAD_STORAGE/vitest.json"))])
-\`\`\`
-\`\`\`ui
-Card("GET /repos/acme/api", [Json(Load("$BB_THREAD_STORAGE/repo.json"))])
-\`\`\`
-${MAP_EXAMPLE}
-\`\`\`ui
-Card("Launch plan", [Calendar([{date: "2026-10-14", title: "Draft issue 1"}, {date: "2026-10-20", title: "Send"}])])
-\`\`\`
-\`\`\`ui
-$rows = [{item: "Pizza", price: 24}, {item: "Wine", price: 32}]
-Card("Split the bill", [EditableTable($rows, ["item", "price"]), Metric("Each of 4", "€" + fmt(sum($rows.map(r => r.price)) / 4, 2))])
-\`\`\`
-\`\`\`ui
-Card("Caching options", [
-  Table(["Option", "Speed"], [["In memory", Badge("fastest", tone: "good")], ["Redis", Badge("fast", tone: "good")]]),
-  Button("Use in memory"),
-  Button("Use Redis")
-])
-\`\`\`
-\`\`\`ui
-$channels = []
-$notes = ""
-Card("A few questions first", [Form([
-  Checklist($channels, ["Email", "Push"], label: "Which channels?"),
-  TextArea($notes, label: "Anything else?")
-], submit: "Send answers")])
-\`\`\`
-Before you send a reply: any markdown table, pasted output or list of findings in it becomes \`\`\`ui.`;
+])`,
+  },
+];
 
-export const WEB_LOOKUPS_OFF =
-  "Web lookups are off in this plugin's settings: ImageSearch, Map, Gallery {query} and https images won't load; use workspace files.";
+function examplesSection(taught: ReadonlySet<BlockName>): string {
+  const shown = EXAMPLES.filter((example) => example.needs.every((block) => taught.has(block)));
+  return shown.length === 0
+    ? ""
+    : ["## Examples", ...shown.map((example) => `\`\`\`ui\n${example.code}\n\`\`\``)].join("\n");
+}
 
-export const AGENT_INSTRUCTIONS_WEB_OFF = AGENT_INSTRUCTIONS.replace(MAP_EXAMPLE, WEB_LOOKUPS_OFF);
+const INTRO = `# Inline UI
+This chat renders \`\`\`ui blocks as live UI. A reply longer than a few sentences uses them: never a markdown table, a numbered list, pasted output or a code dump. Write them only in replies to the user, never in progress notes, files, commits, PR text or tool input.
+Open with one plain sentence that gives the answer (previews show only text), then one \`\`\`ui block whose root is a single Card; do not restate the card in prose. The user never sees what your tools read: show the file, image or output a claim rests on.
+If a block has errors, you get one request to fix it after the turn. The render_ui tool checks a spec before showing it: use it when a spec loads files you have not checked, put the answer sentence in its answer field, and make it the turn's last action.`;
+
+const WEB_LOOKUPS_OFF = "Web lookups are off: https images and Gallery {query} won't load; show workspace files.";
 
 export const GENUI_MARKER = "[paseo-plugin-genui]";
 
-export function buildFullInstructions(webLookups: boolean, extraFolders: readonly string[] = []): string {
+export function buildFullInstructions(options: InstructionOptions): string {
+  const taught = taughtBlocks(options);
   return [
     GENUI_MARKER,
-    UI_REFERENCE,
-    ...(extraFolders.length > 0 ? [`Load, Snippet and Image also read absolute paths under: ${extraFolders.join(", ")}.`] : []),
-    UI_REFERENCE_MORE,
-    CODE_WORK_INSTRUCTIONS,
-    webLookups ? AGENT_INSTRUCTIONS : AGENT_INSTRUCTIONS_WEB_OFF,
-  ].join("\n\n");
+    INTRO,
+    blocksSection(taught),
+    SYNTAX,
+    filesSection(options.extraFolders ?? []),
+    ...(options.webLookups ? [] : [WEB_LOOKUPS_OFF]),
+    examplesSection(taught),
+  ]
+    .filter((section) => section !== "")
+    .join("\n\n");
 }

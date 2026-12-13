@@ -10,6 +10,7 @@ import {
   galleryGetRpc,
   galleryImageRpc,
   galleryListRpc,
+  instructionsRpc,
   loadAudioRpc,
   loadDataRpc,
   loadImageRpc,
@@ -33,6 +34,7 @@ import { GENUI_BLOCK_KIND } from "./shared/segment";
 import { genuiSettings, parseFolders } from "./shared/settings";
 import {
   agentStorageDir,
+  ensureBlockDataFolder,
   examplesReport,
   listGallery,
   loadAgentAudio,
@@ -57,6 +59,9 @@ import {
 } from "./server/project";
 import { renderUiTool } from "./server/render-tool";
 import { createWebLookups } from "./server/web/lookups";
+
+/** Agent metadata: the agent gets the instructions on each open, not in its saved prompt. */
+const OPEN_TIME_KEY = "genui.openTimeInstructions";
 
 const DEFAULT_DEMO_SPEC = `$seats = 10
 $plan = "Pro"
@@ -95,26 +100,27 @@ export default function contribute(server: PluginServerContext) {
     return found.ok ? found.image : null;
   };
 
-  server.before("agent.create", async ({ request }) => {
+  const instructions = async (): Promise<string> => {
     const current = await settings.read();
-    if (current.status === "ready" && !current.values.autoInstructions) return;
-    const webOn = current.status === "ready" ? current.values.webLookups : true;
-    const extraFolders = current.status === "ready" ? parseFolders(current.values.extraFolders) : [];
-    const existing = request.config.systemPrompt ?? "";
-    if (existing.includes(GENUI_MARKER)) return;
-    return {
-      ...request,
-      config: {
-        ...request.config,
-        systemPrompt: [existing, buildFullInstructions(webOn, extraFolders)].filter(Boolean).join("\n\n"),
-      },
-    };
+    if (current.status !== "ready") return buildFullInstructions({ webLookups: true });
+    return buildFullInstructions({
+      webLookups: current.values.webLookups,
+      extraFolders: parseFolders(current.values.extraFolders),
+      hiddenBlocks: current.values.hiddenBlocks,
+    });
+  };
+
+  // Mark new agents so each open appends the current instructions. Agents created before this
+  // carry the instructions in their saved prompt, so they are left as they are, never taught twice.
+  server.addHook("agent.create.before", async ({ request }) => {
+    if ((request.config.systemPrompt ?? "").includes(GENUI_MARKER)) return;
+    return { ...request, metadata: { ...request.metadata, [OPEN_TIME_KEY]: true } };
   });
 
   // A ```ui block that fails shows the user an error box. Send the errors back so the
   // agent rewrites the block; one attempt per user message, so a failed fix cannot loop.
-  server.on("agent.turn_ended", async (event, { paseo }) => {
-    if (event.outcome.kind !== "completed" || event.agent.parentAgentId) return;
+  server.addHook("agent.turn.after", async (event, { paseo }) => {
+    if (event.outcome.kind !== "completed" || event.agent.parentAgentId || event.agent.background) return;
     const current = await settings.read();
     if (current.status === "ready" && (!current.values.autoInstructions || !current.values.autoRepair)) return;
     const agent = paseo.agents.ref(event.agent.id);
@@ -131,26 +137,38 @@ export default function contribute(server: PluginServerContext) {
   });
 
   // render_ui only reads files the plugin may already read and adds UI to the chat, so it needs no prompt.
-  server.on("agent.permission_requested", async ({ agent, request }, { paseo }) => {
+  server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
     if (!/^(mcp__paseo__|paseo\.)render_ui$/.test(request.name)) return;
     await paseo.agents.ref(agent.id).respondToPermission({ requestId: request.id, response: { behavior: "allow" } });
   });
 
-  server.before("agent.session_open", async ({ request }) => {
+  // Instructions go in on every open rather than into the saved prompt, so a settings change
+  // (blocks, web lookups, folders) reaches an agent the next time it opens.
+  server.addHook("agent.open.before", async ({ request }) => {
     const current = await settings.read();
-    const renderTool = current.status !== "ready" || current.values.autoInstructions;
+    const on = current.status !== "ready" || current.values.autoInstructions;
     const storageDir = agentStorageDir(request.agentId);
     await mkdir(storageDir, { recursive: true }).catch(() => undefined);
+    const teach =
+      on &&
+      request.metadata?.[OPEN_TIME_KEY] === true &&
+      !request.background &&
+      request.purpose === "interactive" &&
+      request.capabilities?.appendSystemPrompt === true;
+    if (teach) await ensureBlockDataFolder(request.cwd);
     return {
       ...request,
-      tools: renderTool ? [...request.tools, renderUiTool] : request.tools,
+      tools: on ? [...request.tools, renderUiTool] : request.tools,
       env: {
         ...request.env,
         BB_THREAD_STORAGE: storageDir,
         PASEO_THREAD_STORAGE: storageDir,
       },
+      ...(teach ? { appendSystemPrompt: [...(request.appendSystemPrompt ?? []), await instructions()] } : {}),
     };
   });
+
+  server.handle(instructionsRpc, async () => ({ text: await instructions() }));
 
   server.handle(loadDataRpc, ({ agentId, path, raw }, { paseo }) =>
     loadAgentFile(paseo, agentId, path, { raw }),

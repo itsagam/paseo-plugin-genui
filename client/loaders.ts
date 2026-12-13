@@ -86,9 +86,21 @@ export function useLoaders(scope: FileScope): Loaders {
   }, [agentId, galleryAudio, galleryData, galleryImage, loadAudio, loadData, loadImage, webImage]);
 }
 
-export function useLoadedData(scope: FileScope, program: Program | null): ReadonlyMap<string, LoadedData> {
+/**
+ * The cache is keyed by block as well as by path: a new block reads a file afresh, so a file
+ * rewritten between replies shows its new contents, while a block that remounts keeps what it read.
+ */
+function cacheScope(scope: FileScope, blockKey: string): string {
+  return `${scope === "gallery" ? "gallery" : scope.agentId}|${blockKey}`;
+}
+
+export function useLoadedData(
+  scope: FileScope,
+  program: Program | null,
+  blockKey: string,
+): ReadonlyMap<string, LoadedData> {
   const loaders = useLoaders(scope);
-  const scopeKey = scope === "gallery" ? "gallery" : scope.agentId;
+  const scopeKey = cacheScope(scope, blockKey);
   const requestsKey = useMemo(
     () => (program === null ? "[]" : JSON.stringify(collectLoads(program))),
     [program],
@@ -176,9 +188,9 @@ export function useAudioLoader(scope: FileScope): (src: string) => Promise<Image
   );
 }
 
-export function useTextLoader(scope: FileScope): (path: string) => Promise<TextFile> {
+export function useTextLoader(scope: FileScope, blockKey: string): (path: string) => Promise<TextFile> {
   const loaders = useLoaders(scope);
-  const scopeKey = scope === "gallery" ? "gallery" : scope.agentId;
+  const scopeKey = cacheScope(scope, blockKey);
   return useCallback(
     async (path: string): Promise<TextFile> => {
       const key = `${scopeKey}|${dataKey({ path, raw: true })}`;

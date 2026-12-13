@@ -215,7 +215,7 @@ export const COMPONENTS = {
   Diff: {
     group: "Data",
     params: [{ name: "patch", kind: "string" }],
-    summary: "unified, one file",
+    summary: "unified; one file or several",
   },
   Diagram: {
     group: "Data",
@@ -486,12 +486,12 @@ export const COMPONENTS = {
       { name: "paths", kind: "list", optional: true },
     ],
     summary:
-      'files changed in this thread\'s checkout with +/- and diffs; target: omit for the branch\'s work incl. uncommitted, "uncommitted", or a commit sha; paths filters',
+      'files changed in this thread\'s checkout with +/- and diffs, folded to its totals past 5 files; target: omit for the branch\'s work incl. uncommitted, "uncommitted", or a commit sha; paths filters',
   },
   Commits: {
     group: "Project",
     params: [{ name: "limit", kind: "number", optional: true }],
-    summary: "this branch's commits since the default branch, each opening its changes",
+    summary: "this branch's commits since the default branch, or the last 5 on the default branch; each opens its changes",
   },
   PullRequest: {
     group: "Project",

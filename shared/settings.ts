@@ -11,6 +11,8 @@ export const genuiSettings = defineSettings({
     webLookups: z.boolean().default(true),
     extraFolders: z.string().default(""),
     sidebarItem: z.boolean().default(true),
+    /** Blocks left out of the agent instructions; any block still renders when an agent writes it. */
+    hiddenBlocks: z.array(z.string()).default([]),
   }),
 });
 

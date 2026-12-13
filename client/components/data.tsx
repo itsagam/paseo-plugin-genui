@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { calendarLayout, calendarStats, dayLabel, readDays } from "../../shared/logic/calendarMath";
 import { percentages, pieSlices } from "../../shared/logic/chartMath";
 import { buildTree, defaultExpanded, timelineEntries, visibleRows } from "../../shared/logic/content-model";
+import { diffLines } from "../../shared/logic/diff-lines";
 import {
   addMonths,
   dayKey,
@@ -965,7 +966,7 @@ export function Snippet({ props }: { props: Props }) {
 export function Diff({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
   const patch = text(props.patch);
-  const lines = patch.split("\n");
+  const lines = useMemo(() => diffLines(patch), [patch]);
 
   return (
     <View
@@ -979,9 +980,32 @@ export function Diff({ props }: { props: Props }) {
     >
       <ScrollView horizontal>
         <View style={{ paddingVertical: 8, minWidth: "100%" }}>
-          {lines.map((line, idx) => {
-            const added = line.startsWith("+") && !line.startsWith("+++");
-            const removed = line.startsWith("-") && !line.startsWith("---");
+          {lines.map((entry, idx) => {
+            if (entry.file !== null) {
+              return (
+                <View
+                  key={idx}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingBottom: 4,
+                    paddingTop: idx === 0 ? 0 : 8,
+                    marginTop: idx === 0 ? 0 : 6,
+                    borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                    borderTopColor: theme.colors.border,
+                  }}
+                >
+                  <Text
+                    selectable
+                    style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12, fontWeight: "600" }}
+                  >
+                    {entry.file}
+                  </Text>
+                </View>
+              );
+            }
+            const line = entry.line;
+            const added = line.startsWith("+");
+            const removed = line.startsWith("-");
             const hunk = line.startsWith("@@");
             const color = added
               ? theme.colors.statusSuccess

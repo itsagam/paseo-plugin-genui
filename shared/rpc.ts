@@ -97,6 +97,13 @@ export const uiExamplesRpc = defineRpc({
   output: z.object({ ok: z.boolean(), text: z.string() }),
 });
 
+/** The instructions agents get, built from this host's settings. */
+export const instructionsRpc = defineRpc({
+  name: "genui.instructions",
+  input: z.object({}),
+  output: z.object({ text: z.string() }),
+});
+
 export const galleryListRpc = defineRpc({
   name: "genui.gallery_list",
   input: z.object({}),

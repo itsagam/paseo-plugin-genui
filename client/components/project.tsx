@@ -30,6 +30,11 @@ import { LoadedImageView } from "./content";
 import { Diff } from "./data";
 
 const CHANGES_ROWS = 50;
+/** Past this many files, Changes shows its totals until the user opens it. */
+const CHANGES_FOLD = 5;
+/** Commits() on the default branch, with no limit given, lists this many. */
+const BASE_COMMITS = 5;
+const COMMIT_ROWS = 10;
 
 export function Changes({ props }: { props: Props }) {
   const { theme, agentId, blockKey } = useUiRuntime();
@@ -44,6 +49,7 @@ export function Changes({ props }: { props: Props }) {
   const requestKey = `${rawTarget ?? ""}|${JSON.stringify(parsedPaths.ok ? parsedPaths.value : null)}`;
   const [expandedFor, setExpandedFor] = useState<string | null>(null);
   const showAll = expandedFor === requestKey;
+  const [unfoldedFor, setUnfoldedFor] = useState<string | null>(null);
 
   useEffect(() => {
     const parsedTarget = parseChangesTarget(rawTarget);
@@ -77,8 +83,11 @@ export function Changes({ props }: { props: Props }) {
 
   const totals = changeTotals(state.files);
   const patchByPath = new Map(state.patches.map((p) => [p.path, p.patch]));
-  const shownFiles = showAll ? state.files : state.files.slice(0, CHANGES_ROWS);
-  const hiddenFiles = state.files.length - shownFiles.length;
+  // A narrowed list is what the reply is about; a long unfiltered one is context, so it starts folded.
+  const foldable = state.files.length > CHANGES_FOLD && parsedPaths.value === null;
+  const folded = foldable && unfoldedFor !== requestKey;
+  const shownFiles = folded ? [] : showAll ? state.files : state.files.slice(0, CHANGES_ROWS);
+  const hiddenFiles = folded ? 0 : state.files.length - shownFiles.length;
 
   return (
     <View
@@ -90,25 +99,36 @@ export function Changes({ props }: { props: Props }) {
         overflow: "hidden",
       }}
     >
-      <View
+      <Pressable
+        disabled={!foldable}
+        accessibilityRole={foldable ? "button" : undefined}
+        accessibilityLabel={foldable ? `${folded ? "Show" : "Hide"} the ${totals.files} changed files` : undefined}
+        onPress={() => setUnfoldedFor(folded ? requestKey : null)}
         style={{
           flexDirection: "row",
           justifyContent: "space-between",
+          alignItems: "center",
+          gap: 8,
           paddingHorizontal: 10,
           paddingVertical: 8,
-          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomWidth: folded ? 0 : StyleSheet.hairlineWidth,
           borderBottomColor: theme.colors.border,
         }}
       >
-        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
+        <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600", flexShrink: 1 }}>
           {scopeLabel(state.scope)}
         </Text>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: "monospace" }}>
-          {totals.files} files ·{" "}
-          <Text style={{ color: theme.colors.statusSuccess }}>+{totals.additions}</Text>{" "}
-          <Text style={{ color: theme.colors.statusDanger }}>−{totals.deletions}</Text>
-        </Text>
-      </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontFamily: "monospace" }}>
+            {totals.files} files ·{" "}
+            <Text style={{ color: theme.colors.statusSuccess }}>+{totals.additions}</Text>{" "}
+            <Text style={{ color: theme.colors.statusDanger }}>−{totals.deletions}</Text>
+          </Text>
+          {foldable ? (
+            <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={14} color={theme.colors.foregroundMuted} />
+          ) : null}
+        </View>
+      </Pressable>
       {shownFiles.map((file, idx) => {
         const patch = patchByPath.get(file.path);
         const isOpen = expandedFile === file.path;
@@ -169,6 +189,8 @@ export function Commits({ props }: { props: Props }) {
   const projectRpc = useProjectRpc();
   const limitParsed = parseCommitLimit(props.limit);
   const [state, setState] = useState<CommitsResult | null>(null);
+  const [openSha, setOpenSha] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     if (!limitParsed.ok) return;
@@ -193,7 +215,12 @@ export function Commits({ props }: { props: Props }) {
   }
   if (!state.ok) return <ErrorLine message={state.message} />;
 
-  const commits = limitParsed.value ? state.commits.slice(0, limitParsed.value) : state.commits;
+  // On the default branch every commit is "since the default branch", so an unbounded list is the
+  // whole history: show the last few instead. A branch's own commits show in full, past a fold.
+  const limit = limitParsed.value ?? (state.onBase ? BASE_COMMITS : null);
+  const listed = limit !== null ? state.commits.slice(0, limit) : state.commits;
+  const commits = showAll ? listed : listed.slice(0, COMMIT_ROWS);
+  const hiddenCommits = listed.length - commits.length;
 
   return (
     <View
@@ -216,35 +243,63 @@ export function Commits({ props }: { props: Props }) {
         }}
       >
         <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontWeight: "600" }}>
-          {state.branch ?? "HEAD"} vs {state.base}
+          {state.onBase ? `Recent on ${state.branch ?? state.base}` : `${state.branch ?? "HEAD"} vs ${state.base}`}
         </Text>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-          {commits.length} commit{commits.length === 1 ? "" : "s"}
+          {listed.length} commit{listed.length === 1 ? "" : "s"}
         </Text>
       </View>
-      {commits.map((c, idx) => (
-        <View
-          key={c.sha}
+      {commits.map((c, idx) => {
+        const isOpen = openSha === c.sha;
+        return (
+          <View
+            key={c.sha}
+            style={{ borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth, borderTopColor: theme.colors.border }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${isOpen ? "Hide" : "Show"} the changes of ${c.shortSha}`}
+              onPress={() => setOpenSha(isOpen ? null : c.sha)}
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 8,
+                paddingHorizontal: 10,
+                paddingVertical: 7,
+              }}
+            >
+              <Text style={{ color: theme.colors.accent, fontFamily: "monospace", fontSize: 12 }}>
+                {c.shortSha}
+              </Text>
+              <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>
+                {c.subject}
+              </Text>
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{c.author}</Text>
+            </Pressable>
+            {isOpen ? (
+              <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>
+                <Changes props={{ target: c.sha }} />
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+      {hiddenCommits > 0 ? (
+        <Pressable
+          onPress={() => setShowAll(true)}
           style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 8,
             paddingHorizontal: 10,
-            paddingVertical: 7,
-            borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+            paddingVertical: 8,
+            borderTopWidth: StyleSheet.hairlineWidth,
             borderTopColor: theme.colors.border,
           }}
         >
-          <Text style={{ color: theme.colors.accent, fontFamily: "monospace", fontSize: 12 }}>
-            {c.shortSha}
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+            Show {hiddenCommits} more commit{hiddenCommits === 1 ? "" : "s"}
           </Text>
-          <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>
-            {c.subject}
-          </Text>
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{c.author}</Text>
-        </View>
-      ))}
+        </Pressable>
+      ) : null}
     </View>
   );
 }

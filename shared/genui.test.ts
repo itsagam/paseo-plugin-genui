@@ -13,12 +13,7 @@ import {
 } from "./core";
 import { COMPONENTS, type ComponentName } from "./core/catalog";
 import { checkSpec, findFences, renderReplyMarkdown } from "./fallback";
-import {
-  AGENT_INSTRUCTIONS,
-  CODE_WORK_INSTRUCTIONS,
-  UI_REFERENCE,
-  UI_REFERENCE_MORE,
-} from "./instructions";
+import { ALL_BLOCKS, buildFullInstructions, CODE_WORK_HIDDEN, GENUI_MARKER } from "./instructions";
 import { splitTimelineMessage } from "./segment";
 import {
   listGallery,
@@ -34,19 +29,52 @@ type PaseoApi = PluginHandlerContext["paseo"];
 
 describe("paseo-plugin-genui core, instructions, and gallery", () => {
   it("compiles every example in the agent instructions cleanly", () => {
-    for (const section of [
-      UI_REFERENCE,
-      UI_REFERENCE_MORE,
-      CODE_WORK_INSTRUCTIONS,
-      AGENT_INSTRUCTIONS,
-    ]) {
-      const fences = findFences(section.split("\n")).filter((f) => f.language === "ui");
-      for (const fence of fences) {
-        const compiled = compile(fence.body);
-        expect(compiled.diagnostics, fence.body).toEqual([]);
-        expect(compiled.program).not.toBeNull();
-      }
+    const full = buildFullInstructions({ webLookups: true });
+    const fences = findFences(full.split("\n")).filter((f) => f.language === "ui");
+    expect(fences.length).toBeGreaterThan(3);
+    for (const fence of fences) {
+      const compiled = compile(fence.body);
+      expect(compiled.diagnostics, fence.body).toEqual([]);
+      expect(compiled.program).not.toBeNull();
     }
+  });
+
+  it("lists every catalog block once, under what it shows", () => {
+    expect(new Set(ALL_BLOCKS).size).toBe(ALL_BLOCKS.length);
+    for (const name of Object.keys(COMPONENTS)) expect(ALL_BLOCKS, name).toContain(name);
+  });
+
+  it("teaches only the blocks left on, and the ones every card needs", () => {
+    const full = buildFullInstructions({ webLookups: true });
+    expect(full.startsWith(GENUI_MARKER)).toBe(true);
+    for (const block of ALL_BLOCKS) {
+      expect(full, block).toContain(block === "app" ? "```app" : `${block}(`);
+    }
+
+    const trimmed = buildFullInstructions({ webLookups: true, hiddenBlocks: ["Chart", "Quiz", "Card", "app"] });
+    expect(trimmed).not.toContain("Chart(");
+    expect(trimmed).not.toContain("→ Chart");
+    expect(trimmed).not.toContain("Quiz");
+    expect(trimmed).not.toContain("```app");
+    expect(trimmed).toContain("Card(title");
+    // An example that needs a hidden block is left out rather than teaching it.
+    expect(trimmed).not.toContain("Latency after the cache change");
+    expect(trimmed.length).toBeLessThan(full.length);
+
+    const codeWork = buildFullInstructions({ webLookups: true, hiddenBlocks: CODE_WORK_HIDDEN });
+    expect(codeWork).not.toContain("Flashcards");
+    expect(codeWork).toContain("Acceptance(");
+  });
+
+  it("drops web-only blocks while web lookups are off", () => {
+    const off = buildFullInstructions({ webLookups: false });
+    expect(off).not.toContain("ImageSearch(");
+    expect(off).not.toContain("Map(");
+    expect(off).toContain("Web lookups are off");
+  });
+
+  it("names extra folders where files can be read", () => {
+    expect(buildFullInstructions({ webLookups: true, extraFolders: ["/data/shared"] })).toContain("/data/shared");
   });
 
   it("supports .concat() and .sort() on lists", () => {
@@ -304,8 +332,9 @@ describe("Draft", () => {
     expect(titled).toContain("**Draft: PR reply**");
   });
 
-  it("is listed in the agent reference with a rule against markdown Code", () => {
-    expect(UI_REFERENCE).toContain("Draft(markdown, title?)");
-    expect(CODE_WORK_INSTRUCTIONS).toContain("Draft(markdown, title)");
+  it("is listed in the agent reference with what it is for", () => {
+    const full = buildFullInstructions({ webLookups: true });
+    expect(full).toContain("Draft(markdown, title?)");
+    expect(full).toContain("→ Draft");
   });
 });

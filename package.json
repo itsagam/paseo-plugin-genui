@@ -1,6 +1,6 @@
 {
   "name": "paseo-plugin-genui",
-  "version": "0.3.3",
+  "version": "0.4.0-fork.1",
   "description": "Paseo plugin: agents answer with charts, diagrams, maps, plans and forms rendered inline in the chat.",
   "keywords": [
     "paseo",
@@ -13,12 +13,12 @@
   ],
   "author": "anh-chu",
   "license": "Apache-2.0",
-  "homepage": "https://github.com/anh-chu/paseo-plugin-genui#readme",
+  "homepage": "https://github.com/itsagam/paseo-plugin-genui#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/anh-chu/paseo-plugin-genui.git"
+    "url": "git+https://github.com/itsagam/paseo-plugin-genui.git"
   },
-  "bugs": "https://github.com/anh-chu/paseo-plugin-genui/issues",
+  "bugs": "https://github.com/itsagam/paseo-plugin-genui/issues",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
@@ -39,7 +39,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@getpaseo/plugin": "^0.14.0",
+    "@getpaseo/plugin": "^0.21.3",
     "@tanstack/react-query": "^5.90.11",
     "@types/node": "^24.19.2",
     "@types/react": "~19.2.0",

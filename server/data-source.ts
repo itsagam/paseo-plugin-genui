@@ -1,5 +1,5 @@
 import { constants, existsSync, readFileSync, readdirSync } from "node:fs";
-import { mkdir, open, readdir, readFile, realpath } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,7 +50,45 @@ type FileContent =
 type FileReader = (requested: string, maxBytes: number) => Promise<FileContent>;
 
 const AGENT_REFUSAL =
-  "only files in this agent's workspace, its thread storage, /tmp or a folder added in Generative UI settings can be loaded; copy the file to $BB_THREAD_STORAGE to show it";
+  "only files in this agent's workspace, the system temp folder, pasted attachments or a folder added in Generative UI settings can be loaded; copy the file into .genui/ in the workspace to show it";
+
+/** The workspace folder agents save what blocks read into. */
+export const BLOCK_DATA_FOLDER = ".genui";
+
+/** Creates `.genui/` in the workspace with a `.gitignore` that ignores the folder itself, so its files never reach git. */
+export async function ensureBlockDataFolder(cwd: string): Promise<void> {
+  if (!path.isAbsolute(cwd)) return;
+  const folder = path.join(cwd, BLOCK_DATA_FOLDER);
+  try {
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, ".gitignore"), "*\n", { flag: "wx" });
+  } catch {
+    // Already there, or the workspace is read-only: neither stops the agent.
+  }
+}
+
+function paseoHome(): string {
+  return process.env.PASEO_HOME || path.join(os.homedir(), ".paseo");
+}
+
+/** Where Paseo keeps the files the user attaches to a prompt. */
+function uploadsRoot(): string {
+  return path.join(paseoHome(), "uploads");
+}
+
+/**
+ * On Windows a shell and the daemon read the same path differently: Git Bash's `/tmp` is the user's
+ * temp folder and `/c/x` is `C:\x`, while Node puts both on the daemon's current drive. Returns the
+ * readings to try, the shell's first.
+ */
+export function windowsReadings(requested: string, platform: NodeJS.Platform = process.platform): string[] {
+  if (platform !== "win32") return [];
+  const drive = /^\/([a-zA-Z])(\/.*)?$/.exec(requested);
+  if (drive) return [`${drive[1]!.toUpperCase()}:${drive[2] ?? "/"}`];
+  const temp = /^\/tmp(\/.*)?$/.exec(requested);
+  if (temp) return [path.join(os.tmpdir(), temp[1] ?? "")];
+  return [];
+}
 
 let extraRoots: readonly string[] = [];
 
@@ -206,10 +244,19 @@ async function readAgentFile(
     const rel = requested.slice(PASEO_STORAGE_PREFIX.length);
     attempts = inside(storageRoot, path.resolve(storageRoot, rel));
   } else if (path.isAbsolute(expandHome(requested))) {
-    const target = path.resolve(expandHome(requested));
-    attempts = [...inside(storageRoot, target), ...inside(workspaceCwd, target)].slice(0, 1);
-    if (attempts.length === 0) attempts = tempAttempts(target);
-    if (attempts.length === 0) attempts = extraRoots.flatMap((root) => inside(root, target)).slice(0, 1);
+    const readings = [...windowsReadings(requested), expandHome(requested)];
+    attempts = readings.flatMap((reading) => {
+      const target = path.resolve(reading);
+      const found = [
+        ...inside(storageRoot, target),
+        ...inside(workspaceCwd, target),
+        ...inside(os.tmpdir(), target),
+        ...inside(uploadsRoot(), target),
+      ].slice(0, 1);
+      if (found.length > 0) return found;
+      const temp = tempAttempts(target);
+      return temp.length > 0 ? temp : extraRoots.flatMap((root) => inside(root, target)).slice(0, 1);
+    });
   } else {
     attempts = [
       ...inside(workspaceCwd, workspaceCwd !== null ? path.resolve(workspaceCwd, requested) : ""),
@@ -328,9 +375,9 @@ function resolvePluginRoot(): string {
     return cachedPluginRoot;
   }
 
-  const paseoHome = process.env.PASEO_HOME || path.join(os.homedir(), ".paseo");
+  const home = paseoHome();
   try {
-    const raw = readFileSync(path.join(paseoHome, "config.json"), "utf8");
+    const raw = readFileSync(path.join(home, "config.json"), "utf8");
     const cfg = JSON.parse(raw) as { plugins?: Record<string, { path?: string }> };
     for (const entry of Object.values(cfg.plugins ?? {})) {
       if (typeof entry?.path === "string" && hasGallery(entry.path)) {
@@ -343,7 +390,7 @@ function resolvePluginRoot(): string {
   }
 
   try {
-    const pluginsDir = path.join(paseoHome, "plugins");
+    const pluginsDir = path.join(home, "plugins");
     for (const idDir of readdirSync(pluginsDir)) {
       const idPath = path.join(pluginsDir, idDir);
       for (const revDir of readdirSync(idPath)) {
