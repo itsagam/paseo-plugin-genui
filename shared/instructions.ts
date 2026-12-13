@@ -10,189 +10,275 @@ export const ALWAYS_TAUGHT: readonly BlockName[] = ["Card", "Row", "Stack", "Tex
 export const WEB_BLOCKS: readonly BlockName[] = ["ImageSearch", "Map"];
 
 /**
- * One block as the instructions teach it: [block, what it shows, shape].
- * An empty `what` lists the bare signature; a missing `shape` takes the catalog summary, and "" drops it.
+ * One step of the tree: `when` → the taught ones of `blocks` (joined with "or") and `then`; or a
+ * fixed `text` kept only while all its `blocks` are taught, else its `fallback`.
  */
-type Pick = readonly [block: BlockName, what: string, shape?: string];
+type Step =
+  | { readonly when: string; readonly blocks: readonly BlockName[]; readonly then?: string }
+  | { readonly text: string; readonly blocks: readonly BlockName[]; readonly fallback?: Step };
+
+/** A line of the tree: its steps, joined into sentences. */
+type Line = readonly Step[];
+
+const to = (when: string, block: BlockName, then?: string): Step => ({ when, blocks: [block], then });
 
 /**
- * Every block once, under what it shows, topics and blocks most used first. This list is both the
- * guide to choosing a block and the reference for writing it, so a block's job and its call sit together.
+ * The tree agents walk to choose each block: the user's need, then the first block whose condition
+ * holds, specific blocks before generic ones. Each need's wording is the one that was tested against
+ * past cards; edit it only with a new test run.
  */
-const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[] }[] = [
+const NEEDS: readonly { readonly need: string; readonly gate?: string; readonly lines: readonly Line[] }[] = [
   {
-    topic: "Layout",
-    picks: [
-      ["Card", ""],
-      ["Row", ""],
-      ["Stack", ""],
-      ["Grid", ""],
-      ["Details", "long extras the user may skip, closed"],
-      ["Tabs", "parallel views of one thing"],
-      ["Divider", ""],
-      ["Carousel", ""],
+    need: "The user needs to see how something looks.",
+    gate: "Only when the answer depends on the look itself, or on which part of the screen something is; not for questions about values, code or causes.",
+    lines: [
+      [to("One image that already combines several looks", "Image")],
+      [to("Against a reference, an earlier version or another state", "Compare", ", the reference first")],
+      [to("Points or areas on it matter", "Hotspots")],
+      [to("Several looks", "Gallery"), to("One look", "Image")],
+      [to("Colours", "Swatches")],
+      [to("Something no file in the project shows", "ImageSearch")],
+      [to("A visual no block draws, or one to play with", "app")],
     ],
   },
   {
-    topic: "Text",
-    picks: [
-      ["Text", ""],
-      ["List", "side notes, caveats, trade-offs, observations"],
-      ["Callout", "one warning the user must not miss"],
-      ["Badge", ""],
-      ["Icon", ""],
-    ],
-  },
-  {
-    topic: "Code",
-    picks: [
-      ["Snippet", "lines the user asks to see, or a claim rests on"],
-      ["Diagram", "how something works: a flow, a request or render path, a lifecycle"],
-      ["Steps", "an ordered sequence or procedure, file:line in each detail"],
-      ["Tree", "structure: folders, class maps, nested settings"],
-      ["File", "a file to open"],
-      ["Code", "code that is in no file"],
-    ],
-  },
-  {
-    topic: "Numbers",
-    picks: [
-      ["Chart", "values across cases, sizes or time"],
-      ["Metric", "2-4 headline numbers, in a Row", ""],
-      ["Benchmark", "timings before and after, or A against B"],
-      ["SegmentedBar", "shares of one whole", "{label, value, tone?}"],
-      ["Gauge", "one value against its range", "max defaults to 100"],
-      ["Sparkline", "a trend inside a row"],
-      ["Progress", "how far along something is"],
-    ],
-  },
-  {
-    topic: "Results",
-    picks: [
+    need: "The user needs to know whether something works.",
+    lines: [
+      [to("Checks you ran, and how each came out", "Acceptance")],
+      [to("Defects, each with its status", "Findings")],
+      [{ text: "One list keeps one block: Acceptance when most items are checks, Findings when most are defects", blocks: ["Acceptance", "Findings"] }],
       [
-        "Acceptance",
-        "what you checked and how it came out: criteria, a verification, a review verdict",
-        "[{name, status | cells: {column: status | {status, note?, evidence?}}}]; status: passed|failed|blocked|untested|claimed",
+        to("A test run", "Tests"),
+        to("Coverage", "Coverage"),
+        to("A CI run", "Pipeline"),
+        to("Packages", "Dependencies"),
+        to("Which build is where", "Provenance"),
+        to("Transcription errors", "Transcript"),
       ],
+      [to("Command output", "Logs"), to("An exception", "StackTrace")],
+      [to("The health of several workstreams", "Status"), to("Tasks by status", "Board")],
+    ],
+  },
+  {
+    need: "The user needs to compare numbers.",
+    lines: [
+      [to("Timings, before and after or A against B", "Benchmark")],
+      [to("A trend, or more values than reading can compare", "Chart")],
+      [to("Shares of one whole", "SegmentedBar")],
+      [{ when: "One value against its range", blocks: ["Gauge", "Progress"] }, to("A trend inside a row", "Sparkline")],
       [
-        "Findings",
-        "defects from a review, lint or a type check",
-        "[{severity, title, file?, line?, detail?, fix?, status?: open|fixed|confirmed|rejected}] or Load ESLint JSON, SARIF, tsc output",
+        to("Activity per day", "CalendarHeatmap"),
+        to("Request timings", "Waterfall"),
+        to("Sizes on disk", "Treemap"),
+        to("Effort ranges", "Estimate"),
       ],
-      ["Tests", "a test report; a run that fully passed needs only a sentence"],
-      ["Logs", "build, server or command output"],
-      ["StackTrace", "an exception", "any language"],
-      ["Coverage", "test coverage"],
-      ["Pipeline", "a CI run", "Load gh run view <id> --json jobs, or [{name, status, jobs?}]"],
-      ["Dependencies", "outdated or vulnerable packages"],
+      [to("A few headline numbers", "Metric")],
+      [to("A few numbers that each need words beside them", "Table")],
+    ],
+  },
+  {
+    need: "The user needs to understand how something works.",
+    lines: [
+      [to("Branches or loops", "Diagram")],
+      [to("A straight sequence: a path, a lifecycle, a chain of causes, steps the user follows", "Steps")],
+      [to("Dated events", "Timeline"), to("Phases", "Roadmap"), to("Dates on a month", "Calendar")],
+      [to("A worked solution, revealed a step at a time", "Walkthrough")],
+      [to("Nested structure: folders, classes, settings", "Tree"), to("JSON", "Json")],
+    ],
+  },
+  {
+    need: "The user needs to find or judge code.",
+    lines: [
+      [to("An edit to existing lines of code, proposed or made outside git", "Diff")],
+      [to("Lines that matter", "Snippet"), to("A file to open", "File")],
       [
-        "Provenance",
-        "which build or revision is installed or deployed where",
-        "[{name, status, facts?: {branch, sha, build, device}}], source to live; expected flags mismatches",
+        to("Changes in git", "Changes", ", or Changes(sha) for a commit"),
+        to("Recent commits", "Commits"),
+        to("A pull request", "PullRequest"),
+        to("Worktrees", "Environments"),
+        to("Subagents", "Threads"),
       ],
-      ["Waterfall", "request or page-load timings"],
-      ["Treemap", "what takes space"],
+      [to("Code that is in no file", "Code")],
+    ],
+  },
+  {
+    need: "The user needs to decide or act.",
+    lines: [
+      [to("More than one question", "Form", ", one field each")],
+      [to("One question with several answers allowed", "Checklist")],
       [
-        "Transcript",
-        "transcription or speaker errors",
-        "[{name, words: [{text, start, end, speaker?}]} | {name, text}], the first is the reference; WER",
+        {
+          text: "Wording they approve before it is written or posted → Draft for new wording, Diff for a change to existing wording, so they see what goes",
+          blocks: ["Draft", "Diff"],
+          fallback: to("Wording they approve before it is written or posted", "Draft"),
+        },
       ],
+      [to("Several steps of work they approve as a whole", "Plan")],
+      [to("Three or more options with known trade-offs, scored on criteria they may weigh differently", "Decision")],
+      [to("Options that each need a picture or a sentence", "OptionCards")],
+      [to("Options of a few words, or one next action to confirm", "Button", ", one each")],
+      [{ text: "A step they take first, then report → one Button for when it's done", blocks: ["Button"] }],
+      [{ text: "Add Other when the user may want an answer the options don't cover", blocks: ["Other"] }],
+      [{ when: "Numbers to try", blocks: ["Slider", "Stepper"] }, to("Amounts per item", "EditableTable")],
+      [{ when: "Practice", blocks: ["Quiz", "Flashcards"] }, to("A countdown", "Timer")],
+      [to("Clear next questions", "FollowUps")],
     ],
   },
   {
-    topic: "Changes",
-    picks: [
-      ["Changes", "what you changed, or a commit's changes"],
-      ["Commits", "recent commits"],
-      ["Diff", "an edit you propose to existing lines"],
-      ["Draft", "new text the user approves before it is written or posted: docs, PR comments, messages", "rendered, with Source and Copy; Load a .md file for long text"],
-      [
-        "PullRequest",
-        "a pull request",
-        'state, checks, review; target: omit for this branch\'s, or a number, "owner/repo#12" or a PR URL',
-      ],
-    ],
-  },
-  {
-    topic: "Images",
-    picks: [
-      ["Image", "a screenshot or image you rely on; opening it with a tool does not show it to the user", "path or https URL"],
-      ["Compare", "a visual difference: before and after, or output against a reference", "[src | {src, label?}], reference first; wipe, blink, pixel diff"],
-      [
-        "Hotspots",
-        "spots or areas of an image to point out",
-        "numbered pins; w and h outline an area centred on x, y: {x, y (% across, down), w?, h? (% of the image), title, text?}",
-      ],
-      ["Gallery", "several images"],
-      ["ImageSearch", "a photo of something no file shows", "credited; aspect wide by default"],
-    ],
-  },
-  {
-    topic: "Facts",
-    picks: [
-      ["Table", "items compared on several attributes"],
-      ["KeyValue", "a few named values, a settings readout"],
-      ["Json", "an API response or a big JSON file", "collapsible; Load() it"],
-      ["Timeline", "dated events, a history"],
-      ["Sources", "the pages you read"],
-      ["Entity", "products, places or people, in a Grid", "facts {label: value} open in its detail view"],
-      ["Map", "places or a route"],
-    ],
-  },
-  {
-    topic: "Asking",
-    picks: [
-      ["Button", "options to pick from"],
-      ["Other", "a free-form answer beside the options", "queued into the reply"],
-      ["Form", "more than one question"],
-      ["Radio", ""],
-      ["Choice", ""],
-      ["Checklist", ""],
-      ["Select", ""],
-      ["Toggle", ""],
-      ["Input", ""],
-      ["TextArea", ""],
-      ["ListEditor", ""],
-      ["DateInput", ""],
-      ["Rating", ""],
-      ["Plan", "work not started that the user approves first", "[{title, detail?, files?, risk?, estimate?}]"],
-      ["Decision", "approaches weighed against criteria"],
-      ["OptionCards", "options shown as pictures or with details", "{value, title?, detail?, image?, icon?}; a list state picks several"],
-      ["Swatches", "colours"],
-      ["Slider", "a calculation's inputs, the result computed live"],
-      ["Stepper", ""],
-      ["EditableTable", "amounts per item the user may change"],
-      ["FollowUps", "next questions, at the end", "a tap sends one"],
-    ],
-  },
-  {
-    topic: "Planning",
-    picks: [
-      ["Board", "tasks or issues", "[{title, status, …}] or Load gh issue list --json"],
-      ["Status", "workstream health"],
-      ["Roadmap", "dated phases"],
-      ["Estimate", "how long work takes"],
-      ["Calendar", "dated items on a month"],
-      ["CalendarHeatmap", "activity per day"],
-      ["Environments", "this project's worktrees", ""],
-      ["Threads", "the status of subagents", "omit ids for this agent's subagents"],
-    ],
-  },
-  {
-    topic: "Other",
-    picks: [
-      ["Walkthrough", "a worked solution", "{title, body, code?, language?} revealed a step at a time"],
-      ["Quiz", "checking understanding"],
-      ["Flashcards", "practice cards"],
-      ["Timer", "a countdown or stopwatch"],
-      ["app", "a game, simulation or custom visual no block draws"],
+    need: "The user needs a verdict, facts or notes.",
+    lines: [
+      [to("The verdict, or a warning they must not miss", "Callout")],
+      [to("Several named values", "KeyValue")],
+      [to("Items compared on several attributes", "Table")],
+      [to("People, products or places", "Entity"), to("Places on a map", "Map"), to("Pages you read", "Sources")],
+      [to("Separate notes, caveats or reasons", "List")],
+      [to("A sentence or two", "Text")],
     ],
   },
 ];
 
-/** Every block by topic, in the order the instructions list them. */
-export const BLOCK_GROUPS: readonly { readonly group: string; readonly blocks: readonly BlockName[] }[] = TOPICS.map(
-  ({ topic, picks }) => ({ group: topic, blocks: picks.map(([block]) => block) }),
+const FORM_FIELDS: readonly BlockName[] = ["Radio", "Choice", "Select", "Toggle", "Input", "TextArea", "ListEditor", "DateInput", "Rating"];
+
+/** [the habit, the blocks the fix needs]: the closing check of the tree. */
+const HABITS: readonly (readonly [string, readonly BlockName[]])[] = [
+  ["Buttons for options that needed a sentence (OptionCards)", ["OptionCards"]],
+  ["Buttons for options that trade off on several criteria (Decision)", ["Decision"]],
+  ["words describing a look the user asked about (a capture)", ["Image"]],
+  ["an Image with notes on its parts (Hotspots)", ["Hotspots"]],
+  ["a Table of numbers read for a trend (Chart)", ["Chart"]],
+  ["a List of checks you ran with their outcomes (Acceptance)", ["Acceptance"]],
+  ["Steps that branch or loop (Diagram)", ["Diagram"]],
+  ["Text quoting code (Snippet)", ["Snippet"]],
+];
+
+/** A block's call as the reference lists it; `shape` replaces the catalog summary, "" drops it. */
+type Call = readonly [block: BlockName, shape?: string];
+
+/** Every block once, with its call, grouped by the need it mostly serves; the settings group blocks the same way. */
+const CALLS: readonly { readonly group: string; readonly calls: readonly Call[] }[] = [
+  {
+    group: "Layout",
+    calls: [["Card"], ["Row"], ["Stack"], ["Grid"], ["Tabs"], ["Details"], ["Divider"], ["Carousel"], ["Badge"], ["Icon"]],
+  },
+  {
+    group: "Seeing",
+    calls: [
+      ["Compare", "[src | {src, label?}], reference first; wipe, blink, pixel diff"],
+      ["Hotspots", "numbered pins; w and h outline an area centred on x, y: {x, y (% across, down), w?, h? (% of the image), title, text?}"],
+      ["Gallery"],
+      ["Image", "path or https URL"],
+      ["Swatches"],
+      ["ImageSearch", "credited; aspect wide by default"],
+      ["app"],
+    ],
+  },
+  {
+    group: "Checking",
+    calls: [
+      ["Acceptance", "[{name, status | cells: {column: status | {status, note?, evidence?}}}]; status: passed|failed|blocked|untested|claimed"],
+      ["Findings", "[{severity, title, file?, line?, detail?, fix?, status?: open|fixed|confirmed|rejected}] or Load ESLint JSON, SARIF, tsc output"],
+      ["Tests"],
+      ["Coverage"],
+      ["Pipeline", "Load gh run view <id> --json jobs, or [{name, status, jobs?}]"],
+      ["Dependencies"],
+      ["Provenance", "[{name, status, facts?: {branch, sha, build, device}}], source to live; expected flags mismatches"],
+      ["Transcript", "[{name, words: [{text, start, end, speaker?}]} | {name, text}], the first is the reference; WER"],
+      ["Logs"],
+      ["StackTrace", "any language"],
+      ["Status"],
+      ["Board", "[{title, status, …}] or Load gh issue list --json"],
+    ],
+  },
+  {
+    group: "Numbers",
+    calls: [
+      ["Benchmark"],
+      ["Chart"],
+      ["SegmentedBar", "{label, value, tone?}"],
+      ["Gauge", "max defaults to 100"],
+      ["Progress"],
+      ["Sparkline"],
+      ["CalendarHeatmap"],
+      ["Waterfall"],
+      ["Treemap"],
+      ["Estimate"],
+      ["Metric", ""],
+    ],
+  },
+  {
+    group: "Explaining",
+    calls: [
+      ["Diagram"],
+      ["Steps"],
+      ["Timeline"],
+      ["Roadmap"],
+      ["Calendar"],
+      ["Walkthrough", "{title, body, code?, language?} revealed a step at a time"],
+      ["Tree"],
+      ["Json", "collapsible; Load() it"],
+    ],
+  },
+  {
+    group: "Code",
+    calls: [
+      ["Diff"],
+      ["Snippet"],
+      ["File"],
+      ["Changes"],
+      ["Commits"],
+      ["PullRequest", 'state, checks, review; target: omit for this branch\'s, or a number, "owner/repo#12" or a PR URL'],
+      ["Environments", ""],
+      ["Threads", "omit ids for this agent's subagents"],
+      ["Code"],
+    ],
+  },
+  {
+    group: "Deciding",
+    calls: [
+      ["Form"],
+      ["Checklist"],
+      ["Draft", "rendered, with Source and Copy; Load a .md file for long text"],
+      ["Plan", "[{title, detail?, files?, risk?, estimate?}]"],
+      ["Decision"],
+      ["OptionCards", "{value, title?, detail?, image?, icon?}; a list state picks several"],
+      ["Button"],
+      ["Other", "queued into the reply"],
+      ["Radio"],
+      ["Choice"],
+      ["Select"],
+      ["Toggle"],
+      ["Input"],
+      ["TextArea"],
+      ["ListEditor"],
+      ["DateInput"],
+      ["Rating"],
+      ["Slider"],
+      ["Stepper"],
+      ["EditableTable"],
+      ["Quiz"],
+      ["Flashcards"],
+      ["Timer"],
+      ["FollowUps", "a tap sends one"],
+    ],
+  },
+  {
+    group: "Facts and notes",
+    calls: [
+      ["Callout"],
+      ["KeyValue"],
+      ["Table"],
+      ["Entity", "facts {label: value} open in its detail view"],
+      ["Map"],
+      ["Sources"],
+      ["List"],
+      ["Text"],
+    ],
+  },
+];
+
+/** Every block by the need it mostly serves, in the order the reference lists them. */
+export const BLOCK_GROUPS: readonly { readonly group: string; readonly blocks: readonly BlockName[] }[] = CALLS.map(
+  ({ group, calls }) => ({ group, blocks: calls.map(([block]) => block) }),
 );
 
 export const ALL_BLOCKS: readonly BlockName[] = BLOCK_GROUPS.flatMap((entry) => entry.blocks);
@@ -242,43 +328,55 @@ export function taughtBlocks({ webLookups, hiddenBlocks = [] }: InstructionOptio
   return new Set(ALL_BLOCKS.filter((name) => !hidden.has(name)));
 }
 
-function describe([block, what, shape]: Pick): string {
-  let call: string;
-  if (block === "app") {
-    call = "```app: a self-contained HTML page (inline CSS/JS, CSS vars --foreground --muted-foreground --border --primary --card; sandboxed, no network); it stays in the reply, not render_ui";
-  } else {
-    const spec = COMPONENTS[block];
-    const summary = shape ?? ("summary" in spec ? spec.summary : "");
-    call = summary ? `${callSignature(block, spec)}: ${summary}` : callSignature(block, spec);
+function renderStep(step: Step, taught: ReadonlySet<BlockName>): string | null {
+  if ("text" in step) {
+    if (step.blocks.every((block) => taught.has(block))) return step.text;
+    return step.fallback === undefined ? null : renderStep(step.fallback, taught);
   }
-  return what === "" ? call : `${what} → ${call}`;
+  const kept = step.blocks.filter((block) => taught.has(block));
+  return kept.length === 0 ? null : `${step.when} → ${kept.join(" or ")}${step.then ?? ""}`;
 }
 
-/** [the wrong block, the right block, the mistake]: checked before a reply is sent. */
-const MISTAKES: readonly (readonly [BlockName, BlockName, string])[] = [
-  ["Table", "Chart", "numbers across cases or time in a Table belong in a Chart"],
-  ["List", "Acceptance", "checks and their outcomes in a List belong in Acceptance"],
-  ["Text", "Steps", "a numbered list in Text belongs in Steps"],
-  ["Code", "Snippet", "a file's lines in Code belong in a Snippet"],
-  ["Code", "Diff", "an edit in Code belongs in a Diff"],
-  ["Image", "Hotspots", "an Image with notes on its parts belongs in Hotspots"],
-];
-
-function blocksSection(taught: ReadonlySet<BlockName>): string {
-  const lines = TOPICS.flatMap(({ topic, picks }) => {
-    const kept = picks.filter(([block]) => taught.has(block));
-    return kept.length === 0 ? [] : [`- ${topic}: ${kept.map(describe).join(" · ")}`];
+function treeSection(taught: ReadonlySet<BlockName>): string {
+  const needs = NEEDS.flatMap(({ need, gate, lines }) => {
+    const kept = lines.flatMap((line) => {
+      const steps = line.map((step) => renderStep(step, taught)).filter((step): step is string => step !== null);
+      return steps.length === 0 ? [] : [`- ${steps.join(". ")}.`];
+    });
+    return kept.length === 0 ? [] : [[`**${need}**${gate === undefined ? "" : ` ${gate}`}`, ...kept].join("\n")];
   });
-  const mistakes = MISTAKES.filter(([wrong, right]) => taught.has(wrong) && taught.has(right)).map(
-    ([, , text]) => text,
-  );
+  const layout = [
+    ...(taught.has("Details") ? ["Long extras the user may skip go in Details."] : []),
+    ...(taught.has("Tabs") ? ["Parallel views of one thing, or alternatives of one kind, go in Tabs."] : []),
+  ];
+  const fields = FORM_FIELDS.filter((block) => taught.has(block));
+  const habits = HABITS.filter(([, blocks]) => blocks.every((block) => taught.has(block))).map(([habit]) => habit);
   return [
-    "## Blocks, by what they show",
-    "Each block has one job, written before its arrow. For every part of a card, find what it shows below and use that block: it is required whenever it fits, and Text, List, Table and Code are only for what nothing else covers. Choose afresh for each reply instead of reusing the same few blocks.",
-    "(? optional; tone: neutral|good|warn|bad|info)",
-    ...lines,
-    ...(mistakes.length > 0 ? [`Before sending, fix these: ${mistakes.join("; ")}.`] : []),
-  ].join("\n");
+    "## Choose each block",
+    "For each part of a card, work out what the user needs from it, find that need below, and take the first block whose condition holds. Each list runs from specific to generic, and a generic block is right whenever its condition holds. A part may need two blocks, such as a capture and the numbers measured from it, and a reply may meet more than one need.",
+    ...needs,
+    [...layout, ...(fields.length > 0 && taught.has("Form") ? [`Form fields: ${fields.join(", ")}.`] : [])].join(" "),
+    ...(habits.length > 0 ? [`**Before sending, check for the usual habits:** ${habits.join("; ")}.`] : []),
+  ]
+    .filter((part) => part !== "")
+    .join("\n\n");
+}
+
+function describeCall([block, shape]: Call): string {
+  if (block === "app") {
+    return "```app: a self-contained HTML page (inline CSS/JS, CSS vars --foreground --muted-foreground --border --primary --card; sandboxed, no network); it stays in the reply, not render_ui";
+  }
+  const spec = COMPONENTS[block];
+  const summary = shape ?? ("summary" in spec ? spec.summary : "");
+  return summary ? `${callSignature(block, spec)}: ${summary}` : callSignature(block, spec);
+}
+
+function referenceSection(taught: ReadonlySet<BlockName>): string {
+  const lines = CALLS.flatMap(({ group, calls }) => {
+    const kept = calls.filter(([block]) => taught.has(block));
+    return kept.length === 0 ? [] : [`- ${group}: ${kept.map(describeCall).join(" · ")}`];
+  });
+  return ["## Calls", "(? optional; tone: neutral|good|warn|bad|info)", ...lines].join("\n");
 }
 
 const SYNTAX = `## Language
@@ -318,13 +416,26 @@ Card("Latency after the cache change", [
     code: `Card("Retries on 429", [Tests(Load("/tmp/tests.json")), Changes()])`,
   },
   {
-    needs: ["Table", "Badge", "List", "Other"],
-    code: `Card("Caching options", [
-  Table(["Option", "Speed", "Ops cost"], [["In memory", Badge("fastest", tone: "good"), "none"], ["Redis", Badge("fast", tone: "good"), "a server"]]),
-  List([{title: "In memory is lost on restart", tone: "warn"}]),
-  Button("Use in memory", Send("Use in memory"), variant: "primary"),
-  Button("Use Redis", Send("Use Redis")),
+    needs: ["OptionCards", "Other"],
+    code: `$start = "checklist"
+Card("Pick an empty state for new projects", [
+  OptionCards($start, [
+    {value: "checklist", title: "Setup checklist", detail: "The three first steps, ticked off as they're done; most useful on day one"},
+    {value: "sample", title: "Sample project", detail: "A filled-in demo to explore, then clear; shows the product at its best"},
+    {value: "blank", title: "Blank with one prompt", detail: "Quietest; relies on the user knowing what to do"}
+  ]),
+  Button("Build the " + $start + " one", Send("Build the " + $start + " empty state"), variant: "primary"),
   Other()
+])`,
+  },
+  {
+    needs: ["Compare", "Hotspots"],
+    code: `Card("The settings panel after the fix", [
+  Compare([{src: "/tmp/panel-before.png", label: "Before"}, {src: "/tmp/panel-after.png", label: "After"}]),
+  Hotspots("/tmp/panel-after.png", [
+    {x: 30, y: 22, w: 40, h: 10, title: "Labels no longer overlap", text: "Long names wrap to two lines."},
+    {x: 78, y: 64, title: "Still clipped", text: "The unit drops off at the narrowest width."}
+  ])
 ])`,
   },
   {
@@ -372,7 +483,8 @@ export function buildFullInstructions(options: InstructionOptions): string {
   return [
     GENUI_MARKER,
     INTRO,
-    blocksSection(taught),
+    treeSection(taught),
+    referenceSection(taught),
     SYNTAX,
     filesSection(options.extraFolders ?? []),
     ...(options.webLookups ? [] : [WEB_LOOKUPS_OFF]),

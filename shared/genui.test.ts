@@ -68,6 +68,28 @@ describe("paseo-plugin-genui core, instructions, and gallery", () => {
     for (const block of CODE_WORK_HIDDEN) expect(ALL_BLOCKS, block).toContain(block);
   });
 
+  it("walks a tree from the user's need to a block, specific blocks first", () => {
+    const full = buildFullInstructions({ webLookups: true });
+    expect(full).toContain("## Choose each block");
+    expect(full.indexOf("## Choose each block")).toBeLessThan(full.indexOf("## Calls"));
+    expect(full).toContain("- Several steps of work they approve as a whole → Plan.");
+    expect(full).toContain("- One value against its range → Gauge or Progress. A trend inside a row → Sparkline.");
+    // Within a need, the specific block's line comes before the generic one's.
+    expect(full.indexOf("→ OptionCards.")).toBeLessThan(full.indexOf("→ Button, one each."));
+    expect(full.indexOf("→ Chart.")).toBeLessThan(full.indexOf("each need words beside them → Table."));
+
+    // Hidden blocks leave their lines; a line keeps the blocks still taught, or its fallback.
+    const trimmed = buildFullInstructions({ webLookups: true, hiddenBlocks: ["Progress", "Diff", "Sparkline"] });
+    expect(trimmed).toContain("- One value against its range → Gauge.");
+    expect(trimmed).toContain("- Wording they approve before it is written or posted → Draft.");
+    expect(trimmed).not.toContain("Sparkline");
+    const noLooks = buildFullInstructions({
+      webLookups: false,
+      hiddenBlocks: ["Compare", "Hotspots", "Gallery", "Image", "Swatches", "app"],
+    });
+    expect(noLooks).not.toContain("The user needs to see how something looks.");
+  });
+
   it("drops web-only blocks while web lookups are off", () => {
     const off = buildFullInstructions({ webLookups: false });
     expect(off).not.toContain("ImageSearch(");
