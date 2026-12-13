@@ -7,8 +7,10 @@ import {
   SettingsSection,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
+import { Icon } from "@getpaseo/plugin/client/react-native";
 import React from "react";
 import { Pressable, Text, View } from "react-native";
+import { releasePointerFocus } from "./web";
 import {
   ALL_BLOCKS,
   ALWAYS_TAUGHT,
@@ -39,25 +41,33 @@ function BlockChip({
   theme: Theme;
   onPress(): void;
 }) {
+  // Two looks only: taught is filled with the accent and ticked; left out is an outline, struck through.
   return (
     <Pressable
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
       accessibilityLabel={`${name}${needsWeb ? ", needs web lookups" : ""}`}
-      onPress={onPress}
+      onPress={(event) => {
+        releasePointerFocus(event.nativeEvent);
+        onPress();
+      }}
       style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
         paddingHorizontal: 10,
         paddingVertical: 5,
         borderRadius: 999,
         borderWidth: 1,
         borderColor: on ? theme.colors.accent : theme.colors.border,
-        backgroundColor: on ? theme.colors.surface2 : "transparent",
+        backgroundColor: on ? theme.colors.accent : "transparent",
         opacity: needsWeb ? 0.55 : 1,
       }}
     >
+      {on ? <Icon name="Check" size={12} color={theme.colors.accentForeground} /> : null}
       <Text
         style={{
-          color: on ? theme.colors.foreground : theme.colors.foregroundMuted,
+          color: on ? theme.colors.accentForeground : theme.colors.foregroundMuted,
           fontSize: theme.fontSize?.sm ?? 13,
           textDecorationLine: on ? "none" : "line-through",
         }}

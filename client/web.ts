@@ -37,6 +37,7 @@ interface WebGlobal {
   readonly localStorage?: WebStorage;
   readonly document?: {
     createElement(tag: "iframe"): WebIframeElement;
+    readonly activeElement?: { blur?(): void } | null;
   };
   readonly window?: {
     addEventListener(type: "message", listener: (event: WebMessageEvent) => void): void;
@@ -65,6 +66,17 @@ export function readStorage(key: string): string | null {
     }
   }
   return memoryStore.get(key) ?? null;
+}
+
+/**
+ * After a mouse or touch press, drops the focus the press left on the control, so the browser's focus
+ * ring doesn't read as a third state of a toggle. A keyboard press carries a `key` and keeps its focus.
+ */
+export function releasePointerFocus(nativeEvent: unknown): void {
+  const web = getWeb();
+  if (web === null) return;
+  if (typeof nativeEvent === "object" && nativeEvent !== null && "key" in nativeEvent) return;
+  web.document?.activeElement?.blur?.();
 }
 
 export function writeStorage(key: string, value: string): void {
