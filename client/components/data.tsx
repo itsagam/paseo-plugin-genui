@@ -1,4 +1,5 @@
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/react-native";
+import { Markdown } from "@getpaseo/plugin/client/ui";
 import { InlineMarkdown } from "../markdown";
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -829,12 +830,24 @@ export function Tree({ props }: { props: Props }) {
 
 const PROSE_LANGUAGES = new Set(["markdown", "md", "text", "txt"]);
 
+/** Languages Paseo's highlighter lacks, mapped to the nearest grammar it has. */
+const FENCE_ALIASES: Record<string, string> = { hlsl: "c", glsl: "c", shader: "c", compute: "c", cginc: "c" };
+
+/** A fenced block for the host's Markdown, its fence longer than any backtick run in the code. */
+function fencedCode(code: string, language: string): string {
+  const longest = Math.max(0, ...(code.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  const lang = FENCE_ALIASES[language.toLowerCase()] ?? language;
+  return `${fence}${lang}\n${code}\n${fence}`;
+}
+
 export function Code({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
   const toast = useToast();
   const code = text(props.code);
   const language = optionalText(props.language);
   const wrap = language !== null && PROSE_LANGUAGES.has(language.toLowerCase());
+  const highlighted = language !== null && !wrap;
   const codeText = (
     <Text
       selectable
@@ -884,7 +897,9 @@ export function Code({ props }: { props: Props }) {
           <Icon name="Copy" size={13} color={theme.colors.foregroundMuted} />
         </Pressable>
       </View>
-      {wrap ? (
+      {highlighted ? (
+        <Markdown>{fencedCode(code, language)}</Markdown>
+      ) : wrap ? (
         <View style={{ padding: 10 }}>{codeText}</View>
       ) : (
         <ScrollView horizontal>
