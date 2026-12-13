@@ -1,5 +1,5 @@
-import { constants, existsSync, readFileSync, readdirSync } from "node:fs";
-import { mkdir, open, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { constants, existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { mkdir, open, readdir, readFile, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,22 +50,7 @@ type FileContent =
 type FileReader = (requested: string, maxBytes: number) => Promise<FileContent>;
 
 const AGENT_REFUSAL =
-  "only files in this agent's workspace, the system temp folder, pasted attachments or a folder added in Generative UI settings can be loaded; copy the file into .genui/ in the workspace to show it";
-
-/** The workspace folder agents save what blocks read into. */
-export const BLOCK_DATA_FOLDER = ".genui";
-
-/** Creates `.genui/` in the workspace with a `.gitignore` that ignores the folder itself, so its files never reach git. */
-export async function ensureBlockDataFolder(cwd: string): Promise<void> {
-  if (!path.isAbsolute(cwd)) return;
-  const folder = path.join(cwd, BLOCK_DATA_FOLDER);
-  try {
-    await mkdir(folder, { recursive: true });
-    await writeFile(path.join(folder, ".gitignore"), "*\n", { flag: "wx" });
-  } catch {
-    // Already there, or the workspace is read-only: neither stops the agent.
-  }
-}
+  "only files in this agent's workspace, the system temp folder, its thread storage, pasted attachments or a folder added in Generative UI settings can be loaded; copy the file into the temp folder to show it";
 
 function paseoHome(): string {
   return process.env.PASEO_HOME || path.join(os.homedir(), ".paseo");
@@ -77,17 +62,44 @@ function uploadsRoot(): string {
 }
 
 /**
- * On Windows a shell and the daemon read the same path differently: Git Bash's `/tmp` is the user's
- * temp folder and `/c/x` is `C:\x`, while Node puts both on the daemon's current drive. Returns the
- * readings to try, the shell's first.
+ * The system temp folder as each shell may name it. On Windows that is both spellings of the user's
+ * temp folder (an 8.3 name such as AGAMSA~1 and the long one), and `\tmp` on the daemon's drive and
+ * on the workspace's, where Node and PowerShell put `/tmp`.
  */
-export function windowsReadings(requested: string, platform: NodeJS.Platform = process.platform): string[] {
-  if (platform !== "win32") return [];
+function tempRoots(workspaceCwd: string | null, platform: NodeJS.Platform = process.platform): string[] {
+  const roots = [os.tmpdir()];
+  try {
+    roots.push(realpathSync.native(os.tmpdir()));
+  } catch {
+    // The short spelling is still listed.
+  }
+  if (platform === "win32") {
+    roots.push(path.resolve("/tmp"));
+    if (workspaceCwd !== null && path.isAbsolute(workspaceCwd)) roots.push(path.join(path.parse(workspaceCwd).root, "tmp"));
+  }
+  return [...new Set(roots)];
+}
+
+/**
+ * On Windows a shell and the daemon read a path without a drive differently: Git Bash's `/tmp` is the
+ * user's temp folder and `/c/x` is `C:\x`, and PowerShell puts `/x` on the workspace's drive, while
+ * Node puts it on the daemon's. Returns the shells' readings, to try before the daemon's own.
+ */
+export function windowsReadings(
+  requested: string,
+  workspaceCwd: string | null,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
+  if (platform !== "win32" || !/^[\\/](?![\\/])/.test(requested)) return [];
   const drive = /^\/([a-zA-Z])(\/.*)?$/.exec(requested);
   if (drive) return [`${drive[1]!.toUpperCase()}:${drive[2] ?? "/"}`];
+  const readings: string[] = [];
   const temp = /^\/tmp(\/.*)?$/.exec(requested);
-  if (temp) return [path.join(os.tmpdir(), temp[1] ?? "")];
-  return [];
+  if (temp) readings.push(path.join(os.tmpdir(), temp[1] ?? ""));
+  if (workspaceCwd !== null && path.isAbsolute(workspaceCwd)) {
+    readings.push(path.join(path.parse(workspaceCwd).root, requested));
+  }
+  return readings;
 }
 
 let extraRoots: readonly string[] = [];
@@ -244,13 +256,14 @@ async function readAgentFile(
     const rel = requested.slice(PASEO_STORAGE_PREFIX.length);
     attempts = inside(storageRoot, path.resolve(storageRoot, rel));
   } else if (path.isAbsolute(expandHome(requested))) {
-    const readings = [...windowsReadings(requested), expandHome(requested)];
+    const readings = [...windowsReadings(requested, workspaceCwd), expandHome(requested)];
+    const temps = tempRoots(workspaceCwd);
     attempts = readings.flatMap((reading) => {
       const target = path.resolve(reading);
       const found = [
         ...inside(storageRoot, target),
         ...inside(workspaceCwd, target),
-        ...inside(os.tmpdir(), target),
+        ...temps.flatMap((root) => inside(root, target)),
         ...inside(uploadsRoot(), target),
       ].slice(0, 1);
       if (found.length > 0) return found;

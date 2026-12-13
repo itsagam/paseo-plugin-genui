@@ -272,7 +272,7 @@ Icon names (as in icon: "git-branch"): check x plus minus edit copy trash-2 down
 function filesSection(extraFolders: readonly string[]): string {
   const extra = extraFolders.length > 0 ? `, under ${extraFolders.join(", ")}` : "";
   return `## Files
-Save what a block reads in \`.genui/\` at the workspace root and pass the relative path, as in Load(".genui/bench.json"): it resolves the same in every shell, and the plugin keeps the folder out of git. Load reads JSON/CSV/TSV/JSONL into lists and objects, and other files (a log, tsc output, markdown) as text; Snippet, Image and Compare read files the same way. Absolute paths work inside the workspace, the system temp folder${extra} and the user's pasted attachments; copy anything else into \`.genui/\` first. Measure with a command or script, write the result to a file and Load it: never retype numbers or output. A new block reads its files afresh, so rewrite a file and show it again.`;
+Measure with a command or script, write the result to a file and Load it by the path you wrote it to: never retype numbers or output. Paths in the workspace (relative or absolute), the system temp folder (/tmp in bash, $env:TEMP in PowerShell)${extra} and the user's pasted attachments all read the same from any shell; scratch data in the temp folder stays out of git. Copy any other file into the temp folder first. Load reads JSON/CSV/TSV/JSONL into lists and objects, and other files (a log, tsc output, markdown) as text; Snippet, Image and Compare read files the same way. A new block reads its files afresh, so rewrite a file and show it again.`;
 }
 
 /** A short example and the blocks it needs; shown only when all of them are taught. */
@@ -287,7 +287,7 @@ const EXAMPLES: readonly { readonly needs: readonly BlockName[]; readonly code: 
   },
   {
     needs: ["Metric", "Chart", "Acceptance"],
-    code: `data = Load(".genui/latency.json")
+    code: `data = Load("/tmp/latency.json")
 Card("Latency after the cache change", [
   Row([Metric("Median", data.median + " ms", tone: "good"), Metric("P99", data.p99 + " ms")]),
   Chart("line", data.labels, data.series, unit: "ms"),
@@ -296,7 +296,7 @@ Card("Latency after the cache change", [
   },
   {
     needs: ["Tests", "Changes"],
-    code: `Card("Retries on 429", [Tests(Load(".genui/tests.json")), Changes()])`,
+    code: `Card("Retries on 429", [Tests(Load("/tmp/tests.json")), Changes()])`,
   },
   {
     needs: ["Table", "Badge", "List", "Other"],

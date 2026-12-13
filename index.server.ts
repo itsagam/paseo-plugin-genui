@@ -34,7 +34,6 @@ import { GENUI_BLOCK_KIND } from "./shared/segment";
 import { genuiSettings, parseFolders } from "./shared/settings";
 import {
   agentStorageDir,
-  ensureBlockDataFolder,
   examplesReport,
   listGallery,
   loadAgentAudio,
@@ -155,7 +154,6 @@ export default function contribute(server: PluginServerContext) {
       !request.background &&
       request.purpose === "interactive" &&
       request.capabilities?.appendSystemPrompt === true;
-    if (teach) await ensureBlockDataFolder(request.cwd);
     return {
       ...request,
       tools: on ? [...request.tools, renderUiTool] : request.tools,
