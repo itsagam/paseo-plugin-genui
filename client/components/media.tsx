@@ -3,7 +3,7 @@ import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useMemo, useState } from "react";
 import { Image as RNImage, Pressable, StyleSheet, Text, View } from "react-native";
 import { fitView, project, tileZoom, toScreen, visibleTiles, zoomAround } from "../../shared/logic/mapMath";
-import { hotspotPoints, imageRef } from "../../shared/logic/references-model";
+import { hotspotArea, hotspotPoints, imageRef } from "../../shared/logic/references-model";
 import { asRecord, finiteNumber, list, optionalText, text, type Props } from "../../shared/logic/values";
 import { useGeocodePlace, useImageSearch, useMapTileLoader } from "../loaders";
 import { ErrorLine } from "../node-renderer";
@@ -374,15 +374,79 @@ export function MapView({ props }: { props: Props }) {
   );
 }
 
+/** A hotspot pin's diameter, in px. */
+const PIN = 22;
+
 export function Hotspots({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
   const img = imageRef(text(props.image));
   const { points, problems } = hotspotPoints(list(props.points));
   const [active, setActive] = useState<number>(points[0]?.number ?? 1);
 
+  // A point gets a pin at x, y; an area gets an outline, its pin in the top-left corner.
+  // The selected one is drawn last, so it sits on top where marks overlap.
+  const marks = ({ width, height }: { width: number; height: number }) =>
+    [...points]
+      .sort((a, b) => Number(a.number === active) - Number(b.number === active))
+      .map((pt) => {
+        const selected = active === pt.number;
+        const area = hotspotArea(pt);
+        const pinLeft = area === null ? (pt.x / 100) * width - PIN / 2 : (area.left / 100) * width + 3;
+        const pinTop = area === null ? (pt.y / 100) * height - PIN / 2 : (area.top / 100) * height + 3;
+        return (
+          <React.Fragment key={pt.number}>
+            {area !== null ? (
+              <View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  left: (area.left / 100) * width,
+                  top: (area.top / 100) * height,
+                  width: (area.width / 100) * width,
+                  height: (area.height / 100) * height,
+                  borderWidth: selected ? 2.5 : 1.5,
+                  borderColor: theme.colors.accent,
+                  borderRadius: 4,
+                  opacity: selected ? 1 : 0.7,
+                }}
+              />
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${pt.number}: ${pt.title}`}
+              hitSlop={6}
+              onPress={() => setActive(pt.number)}
+              style={{
+                position: "absolute",
+                left: pinLeft,
+                top: pinTop,
+                width: PIN,
+                height: PIN,
+                borderRadius: PIN / 2,
+                borderWidth: 1.5,
+                borderColor: selected ? theme.colors.accentForeground : theme.colors.accent,
+                backgroundColor: selected ? theme.colors.accent : theme.colors.surface1,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text
+                style={{
+                  color: selected ? theme.colors.accentForeground : theme.colors.foreground,
+                  fontSize: 11,
+                  fontWeight: "700",
+                }}
+              >
+                {pt.number}
+              </Text>
+            </Pressable>
+          </React.Fragment>
+        );
+      });
+
   return (
     <View style={{ gap: 8 }}>
-      {img.kind === "load" ? <LoadedImageView src={img.src} height={220} /> : null}
+      {img.kind === "load" ? <LoadedImageView src={img.src} height={220} overlay={marks} /> : null}
       <View style={{ gap: 6 }}>
         {points.map((pt) => {
           const isSelected = active === pt.number;

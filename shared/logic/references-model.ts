@@ -152,8 +152,37 @@ export interface HotspotPoint {
   readonly x: number;
   /** Percent down the image, 0–100. */
   readonly y: number;
+  /** An outlined area centred on x, y, in percent of the image's width and height; null for a pin alone. */
+  readonly area: { readonly w: number; readonly h: number } | null;
   readonly title: string;
   readonly text: string | null;
+}
+
+/** Where to draw a box, in px or %, inside a frame or image. */
+export interface Rect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The rectangle an image drawn with `resizeMode="contain"` fills inside its frame, in px. */
+export function containedRect(frameWidth: number, frameHeight: number, imageWidth: number, imageHeight: number): Rect | null {
+  if (!(frameWidth > 0 && frameHeight > 0 && imageWidth > 0 && imageHeight > 0)) return null;
+  const scale = Math.min(frameWidth / imageWidth, frameHeight / imageHeight);
+  const width = imageWidth * scale;
+  const height = imageHeight * scale;
+  return { left: (frameWidth - width) / 2, top: (frameHeight - height) / 2, width, height };
+}
+
+/** A point's area in percent of the image, cut to the image's edges. */
+export function hotspotArea(point: HotspotPoint): Rect | null {
+  if (point.area === null) return null;
+  const left = Math.max(0, point.x - point.area.w / 2);
+  const top = Math.max(0, point.y - point.area.h / 2);
+  const right = Math.min(100, point.x + point.area.w / 2);
+  const bottom = Math.min(100, point.y + point.area.h / 2);
+  return { left, top, width: right - left, height: bottom - top };
 }
 
 /** A percentage: a number, or a string such as `"40"` or `"40%"`; clamped to 0–100. */
@@ -168,10 +197,11 @@ export function percent(value: unknown): number | null {
 }
 
 /**
- * `{x, y, title, text?}` points, numbered in order. A point without a
- * usable x/y is reported (its number goes to the next good point); the last
- * point is skipped quietly while it lacks x, y or title, because a
- * streaming list ends in one that is still being written.
+ * `{x, y, w?, h?, title, text?}` points, numbered in order. w and h together
+ * outline an area centred on x, y. A point without a usable x/y, or with only
+ * one of w and h, is reported (its number goes to the next good point); the
+ * last point is skipped quietly while it is incomplete, because a streaming
+ * list ends in one that is still being written.
  */
 export function hotspotPoints(items: readonly Value[]): {
   readonly points: HotspotPoint[];
@@ -182,20 +212,35 @@ export function hotspotPoints(items: readonly Value[]): {
   items.forEach((item: unknown, index) => {
     const last = index === items.length - 1;
     if (!isObject(item) || isNode(item)) {
-      problems.push(`Point ${index + 1} must be {x, y, title, text?}`);
+      problems.push(`Point ${index + 1} must be {x, y, w?, h?, title, text?}`);
       return;
     }
     const x = percent(item.x);
     const y = percent(item.y);
+    const w = item.w === undefined ? null : percent(item.w);
+    const h = item.h === undefined ? null : percent(item.h);
+    const halfArea = (w === null) !== (h === null);
     const title = text(item.title).trim();
-    if (last && (x === null || y === null || title === "")) return;
+    if (last && (x === null || y === null || title === "" || halfArea)) return;
+    const name = `Point ${index + 1}${title === "" ? "" : ` (${title})`}`;
     if (x === null || y === null) {
-      problems.push(`Point ${index + 1}${title === "" ? "" : ` (${title})`} needs x and y in % (0–100)`);
+      problems.push(`${name} needs x and y in % (0–100)`);
+      return;
+    }
+    if (halfArea) {
+      problems.push(`${name} needs both w and h in % (0–100) to outline an area`);
       return;
     }
     const body = text(item.text).trim();
     const number = points.length + 1;
-    points.push({ number, x, y, title: title === "" ? `Point ${number}` : title, text: body === "" ? null : body });
+    points.push({
+      number,
+      x,
+      y,
+      area: w !== null && h !== null && w > 0 && h > 0 ? { w, h } : null,
+      title: title === "" ? `Point ${number}` : title,
+      text: body === "" ? null : body,
+    });
   });
   return { points, problems };
 }

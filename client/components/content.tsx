@@ -6,7 +6,7 @@ import { Image as RNImage, Platform, Pressable, StyleSheet, Text as RNText, View
 import { keyValuePairs } from "../../shared/logic/content-model";
 import { parseListRows } from "../../shared/logic/explain-logic";
 import { resolveIconName } from "../../shared/logic/icons";
-import { entityKind, imageRef, inlineFacts, sourceLinks } from "../../shared/logic/references-model";
+import { containedRect, entityKind, imageRef, inlineFacts, sourceLinks } from "../../shared/logic/references-model";
 import { finiteNumber, isNode, list, optionalText, text, tone, type Props } from "../../shared/logic/values";
 import { InlineMarkdown, MarkdownText } from "../markdown";
 import { ErrorLine, RenderNode } from "../node-renderer";
@@ -243,16 +243,21 @@ export function LoadedImageView({
   alt,
   height = 200,
   zoomable = true,
+  overlay,
 }: {
   src: string;
   alt?: string | null;
   height?: number;
   /** Tapping opens the image full size; off where the image sits inside another tap target. */
   zoomable?: boolean;
+  /** Drawn over the picture itself (not the letterboxing around it), given its size in px. */
+  overlay?: (size: { width: number; height: number }) => React.ReactNode;
 }) {
   const { theme, loadImage } = useUiRuntime();
   const [state, setState] = useState<ImageUrl | null>(null);
   const [zoomed, setZoomed] = useState(false);
+  const [frameWidth, setFrameWidth] = useState(0);
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
 
   useEffect(() => {
     if (!loadImage || !src) return;
@@ -264,6 +269,23 @@ export function LoadedImageView({
       live = false;
     };
   }, [loadImage, src]);
+
+  const url = state?.ok ? state.url : null;
+  const wantsSize = overlay !== undefined;
+  useEffect(() => {
+    if (!wantsSize || url === null) return;
+    let live = true;
+    RNImage.getSize(
+      url,
+      (width, height) => {
+        if (live) setNatural({ width, height });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [wantsSize, url]);
 
   if (!src) return <ErrorLine message="Image src is empty" />;
   if (state === null) {
@@ -313,15 +335,28 @@ export function LoadedImageView({
     />
   );
 
+  const drawn =
+    overlay !== undefined && natural !== null ? containedRect(frameWidth, height, natural.width, natural.height) : null;
+
   return (
     <View style={{ gap: 4 }}>
-      {zoomable ? (
-        <Pressable accessibilityRole="imagebutton" accessibilityLabel={`View ${alt ?? src} full size`} onPress={() => setZoomed(true)}>
-          {picture(height)}
-        </Pressable>
-      ) : (
-        picture(height)
-      )}
+      <View onLayout={wantsSize ? (event) => setFrameWidth(event.nativeEvent.layout.width) : undefined}>
+        {zoomable ? (
+          <Pressable accessibilityRole="imagebutton" accessibilityLabel={`View ${alt ?? src} full size`} onPress={() => setZoomed(true)}>
+            {picture(height)}
+          </Pressable>
+        ) : (
+          picture(height)
+        )}
+        {overlay !== undefined && drawn !== null ? (
+          <View
+            pointerEvents="box-none"
+            style={{ position: "absolute", left: drawn.left, top: drawn.top, width: drawn.width, height: drawn.height }}
+          >
+            {overlay({ width: drawn.width, height: drawn.height })}
+          </View>
+        ) : null}
+      </View>
       {alt ? (
         <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{alt}</RNText>
       ) : null}

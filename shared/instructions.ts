@@ -118,7 +118,11 @@ const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[]
     picks: [
       ["Image", "a screenshot or image you rely on; opening it with a tool does not show it to the user", "path or https URL"],
       ["Compare", "a visual difference: before and after, or output against a reference", "[src | {src, label?}], reference first; wipe, blink, pixel diff"],
-      ["Hotspots", "areas of an image to draw attention to", "{x, y (% across, down), title, text?}"],
+      [
+        "Hotspots",
+        "spots or areas of an image to point out",
+        "numbered pins; w and h outline an area centred on x, y: {x, y (% across, down), w?, h? (% of the image), title, text?}",
+      ],
       ["Gallery", "several images"],
       ["ImageSearch", "a photo of something no file shows", "credited; aspect wide by default"],
     ],
@@ -257,6 +261,7 @@ const MISTAKES: readonly (readonly [BlockName, BlockName, string])[] = [
   ["Text", "Steps", "a numbered list in Text belongs in Steps"],
   ["Code", "Snippet", "a file's lines in Code belong in a Snippet"],
   ["Code", "Diff", "an edit in Code belongs in a Diff"],
+  ["Image", "Hotspots", "an Image with notes on its parts belongs in Hotspots"],
 ];
 
 function blocksSection(taught: ReadonlySet<BlockName>): string {

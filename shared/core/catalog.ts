@@ -379,7 +379,8 @@ export const COMPONENTS = {
       { name: "image", kind: "string" },
       { name: "points", kind: "list" },
     ],
-    summary: "numbered pins on an image: {x, y (% across, down), title, text?}",
+    summary:
+      "numbered pins, and outlined areas, on an image: {x, y (% across, down), w?, h? (% of the image: an area centred on x, y), title, text?}",
   },
   Entity: {
     group: "Content",
