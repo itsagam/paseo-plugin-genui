@@ -185,6 +185,52 @@ export function hotspotArea(point: HotspotPoint): Rect | null {
   return { left, top, width: right - left, height: bottom - top };
 }
 
+/** A point's ring diameter and its number badge's size, in px. The ring is hollow, so a target smaller than it stays visible. */
+export const HOTSPOT_RING = 26;
+export const HOTSPOT_BADGE = 18;
+const BADGE_GAP = 2;
+
+/**
+ * Where a point's mark and its number go on an image drawn `width` × `height` px.
+ * The mark is a ring centred on the point, or the area's outline. The badge never
+ * covers the mark: it sits above it (centred on a ring, at an area's left edge),
+ * below it when there is no room above, inside an area that fills the height,
+ * and always within the image.
+ */
+export function hotspotLayout(
+  point: HotspotPoint,
+  width: number,
+  height: number,
+): { readonly mark: Rect; readonly round: boolean; readonly badge: { readonly left: number; readonly top: number } } {
+  const area = hotspotArea(point);
+  const mark =
+    area === null
+      ? {
+          left: (point.x / 100) * width - HOTSPOT_RING / 2,
+          top: (point.y / 100) * height - HOTSPOT_RING / 2,
+          width: HOTSPOT_RING,
+          height: HOTSPOT_RING,
+        }
+      : {
+          left: (area.left / 100) * width,
+          top: (area.top / 100) * height,
+          width: (area.width / 100) * width,
+          height: (area.height / 100) * height,
+        };
+  const above = mark.top - BADGE_GAP - HOTSPOT_BADGE;
+  const below = mark.top + mark.height + BADGE_GAP;
+  const outside = above >= 0 ? above : below + HOTSPOT_BADGE <= height ? below : null;
+  const left =
+    area === null ? mark.left + (mark.width - HOTSPOT_BADGE) / 2 : outside === null ? mark.left + BADGE_GAP : mark.left;
+  const top = outside ?? mark.top + BADGE_GAP;
+  const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), Math.max(max, 0));
+  return {
+    mark,
+    round: area === null,
+    badge: { left: clamp(left, width - HOTSPOT_BADGE), top: clamp(top, height - HOTSPOT_BADGE) },
+  };
+}
+
 /** A percentage: a number, or a string such as `"40"` or `"40%"`; clamped to 0–100. */
 export function percent(value: unknown): number | null {
   const number =

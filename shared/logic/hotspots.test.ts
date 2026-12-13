@@ -1,5 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { containedRect, hotspotArea, hotspotPoints } from "./references-model";
+import { containedRect, HOTSPOT_BADGE, HOTSPOT_RING, hotspotArea, hotspotLayout, hotspotPoints, type Rect } from "./references-model";
+
+const one = (point: Record<string, unknown>) => hotspotPoints([{ title: "P", ...point }]).points[0]!;
+const badgeRect = (badge: { left: number; top: number }): Rect => ({ ...badge, width: HOTSPOT_BADGE, height: HOTSPOT_BADGE });
+const overlaps = (a: Rect, b: Rect) =>
+  a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+const inside = (r: Rect, width: number, height: number) =>
+  r.left >= 0 && r.top >= 0 && r.left + r.width <= width && r.top + r.height <= height;
+
+describe("hotspotLayout", () => {
+  it("rings a point, hollow and centred, with its number above, clear of the ring", () => {
+    const { mark, round, badge } = hotspotLayout(one({ x: 50, y: 50 }), 400, 200);
+    expect(round).toBe(true);
+    expect(mark).toEqual({ left: 200 - HOTSPOT_RING / 2, top: 100 - HOTSPOT_RING / 2, width: HOTSPOT_RING, height: HOTSPOT_RING });
+    expect(badge.top + HOTSPOT_BADGE).toBeLessThanOrEqual(mark.top);
+    expect(overlaps(badgeRect(badge), mark)).toBe(false);
+  });
+
+  it("puts the number below a point near the top edge, and keeps it inside near a side", () => {
+    const { mark, badge } = hotspotLayout(one({ x: 98, y: 2 }), 400, 200);
+    expect(badge.top).toBeGreaterThanOrEqual(mark.top + mark.height);
+    expect(inside(badgeRect(badge), 400, 200)).toBe(true);
+  });
+
+  it("labels an area at its top-left, outside it", () => {
+    const { mark, round, badge } = hotspotLayout(one({ x: 50, y: 50, w: 20, h: 20 }), 400, 200);
+    expect(round).toBe(false);
+    expect(mark).toEqual({ left: 160, top: 80, width: 80, height: 40 });
+    expect(badge.left).toBe(160);
+    expect(overlaps(badgeRect(badge), mark)).toBe(false);
+  });
+
+  it("labels an area that fills the image's height inside its top-left corner", () => {
+    const { badge } = hotspotLayout(one({ x: 50, y: 50, w: 40, h: 100 }), 400, 200);
+    expect(inside(badgeRect(badge), 400, 200)).toBe(true);
+  });
+});
 
 describe("hotspotPoints", () => {
   it("reads a pin, and an area from w and h", () => {

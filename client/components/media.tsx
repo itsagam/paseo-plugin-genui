@@ -3,7 +3,7 @@ import { ExternalLink } from "@getpaseo/plugin/client/ui";
 import React, { useEffect, useMemo, useState } from "react";
 import { Image as RNImage, Pressable, StyleSheet, Text, View } from "react-native";
 import { fitView, project, tileZoom, toScreen, visibleTiles, zoomAround } from "../../shared/logic/mapMath";
-import { hotspotArea, hotspotPoints, imageRef } from "../../shared/logic/references-model";
+import { HOTSPOT_BADGE, HOTSPOT_RING, hotspotLayout, hotspotPoints, imageRef } from "../../shared/logic/references-model";
 import { asRecord, finiteNumber, list, optionalText, text, type Props } from "../../shared/logic/values";
 import { useGeocodePlace, useImageSearch, useMapTileLoader } from "../loaders";
 import { ErrorLine } from "../node-renderer";
@@ -374,8 +374,9 @@ export function MapView({ props }: { props: Props }) {
   );
 }
 
-/** A hotspot pin's diameter, in px. */
-const PIN = 22;
+/** Hotspot lines are drawn dark, then the accent colour, then light, so they show on any image. */
+const HALO_DARK = "rgba(0, 0, 0, 0.6)";
+const HALO_LIGHT = "rgba(255, 255, 255, 0.85)";
 
 export function Hotspots({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
@@ -383,34 +384,37 @@ export function Hotspots({ props }: { props: Props }) {
   const { points, problems } = hotspotPoints(list(props.points));
   const [active, setActive] = useState<number>(points[0]?.number ?? 1);
 
-  // A point gets a pin at x, y; an area gets an outline, its pin in the top-left corner.
+  // A point gets a hollow ring, an area an outline; each has its number beside it, never over it.
   // The selected one is drawn last, so it sits on top where marks overlap.
   const marks = ({ width, height }: { width: number; height: number }) =>
     [...points]
       .sort((a, b) => Number(a.number === active) - Number(b.number === active))
       .map((pt) => {
         const selected = active === pt.number;
-        const area = hotspotArea(pt);
-        const pinLeft = area === null ? (pt.x / 100) * width - PIN / 2 : (area.left / 100) * width + 3;
-        const pinTop = area === null ? (pt.y / 100) * height - PIN / 2 : (area.top / 100) * height + 3;
+        const { mark, round, badge } = hotspotLayout(pt, width, height);
+        const radius = round ? HOTSPOT_RING / 2 : 4;
+        const stroke = selected ? 3 : 2;
+        const fill = { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 } as const;
         return (
           <React.Fragment key={pt.number}>
-            {area !== null ? (
-              <View
-                pointerEvents="none"
-                style={{
-                  position: "absolute",
-                  left: (area.left / 100) * width,
-                  top: (area.top / 100) * height,
-                  width: (area.width / 100) * width,
-                  height: (area.height / 100) * height,
-                  borderWidth: selected ? 2.5 : 1.5,
-                  borderColor: theme.colors.accent,
-                  borderRadius: 4,
-                  opacity: selected ? 1 : 0.7,
-                }}
-              />
-            ) : null}
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                left: mark.left,
+                top: mark.top,
+                width: mark.width,
+                height: mark.height,
+                borderRadius: radius,
+                borderWidth: 1,
+                borderColor: HALO_DARK,
+                opacity: selected ? 1 : 0.85,
+              }}
+            >
+              <View style={{ ...fill, borderRadius: radius - 1, borderWidth: stroke, borderColor: theme.colors.accent }}>
+                <View style={{ ...fill, borderRadius: Math.max(radius - 1 - stroke, 0), borderWidth: 1, borderColor: HALO_LIGHT }} />
+              </View>
+            </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${pt.number}: ${pt.title}`}
@@ -418,11 +422,11 @@ export function Hotspots({ props }: { props: Props }) {
               onPress={() => setActive(pt.number)}
               style={{
                 position: "absolute",
-                left: pinLeft,
-                top: pinTop,
-                width: PIN,
-                height: PIN,
-                borderRadius: PIN / 2,
+                left: badge.left,
+                top: badge.top,
+                width: HOTSPOT_BADGE,
+                height: HOTSPOT_BADGE,
+                borderRadius: HOTSPOT_BADGE / 2,
                 borderWidth: 1.5,
                 borderColor: selected ? theme.colors.accentForeground : theme.colors.accent,
                 backgroundColor: selected ? theme.colors.accent : theme.colors.surface1,
