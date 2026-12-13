@@ -118,7 +118,7 @@ const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[]
     picks: [
       ["Image", "a screenshot or image you rely on; opening it with a tool does not show it to the user", "path or https URL"],
       ["Compare", "a visual difference: before and after, or output against a reference", "[src | {src, label?}], reference first; wipe, blink, pixel diff"],
-      ["Hotspots", "problems pinned on an image", "{x, y (% across, down), title, text?}"],
+      ["Hotspots", "areas of an image to draw attention to", "{x, y (% across, down), title, text?}"],
       ["Gallery", "several images"],
       ["ImageSearch", "a photo of something no file shows", "credited; aspect wide by default"],
     ],
