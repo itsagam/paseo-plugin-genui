@@ -483,6 +483,9 @@ export function Decision({ props }: { props: Props }) {
               >
                 <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{c.name}</Text>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Lower the weight of ${c.name}`}
+                  hitSlop={8}
                   onPress={() =>
                     setWeights((prev) =>
                       prev.map((val, i) => (i === cIdx ? nudgeWeight(val, -1, step, maxW) : val)),
@@ -495,6 +498,9 @@ export function Decision({ props }: { props: Props }) {
                   {round(w, 2)}
                 </Text>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Raise the weight of ${c.name}`}
+                  hitSlop={8}
                   onPress={() =>
                     setWeights((prev) =>
                       prev.map((val, i) => (i === cIdx ? nudgeWeight(val, 1, step, maxW) : val)),

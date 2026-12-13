@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import type { Action, Value } from "../shared/core/types";
 import type { Tone } from "../shared/logic/values";
 import type { QueuedReply } from "./reply-queue";
@@ -86,7 +86,7 @@ export function usePersistedState<T>(
 ): [T, (next: T | ((previous: T) => T)) => void] {
   const { blockKey } = useUiRuntime();
   const key = blockKey === null ? `genui:mem:${id}` : `${blockKey}:local:${id}`;
-  const [value, setValue] = useState<T>(() => {
+  const load = (): T => {
     const raw = readStorage(key);
     if (raw === null) return initial;
     try {
@@ -95,18 +95,31 @@ export function usePersistedState<T>(
     } catch {
       return initial;
     }
-  });
+  };
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  // The value belongs to its key. Ids are built from a block's content, which changes with every
+  // streamed token, so a new key starts from what is stored for it (or `initial`), never from the
+  // value an earlier, partial block left: a Decision first drawn with one criterion kept one weight.
+  const [entry, setEntry] = useState<{ key: string; value: T }>(() => ({ key, value: load() }));
+  let current = entry;
+  if (entry.key !== key) {
+    current = { key, value: load() };
+    setEntry(current);
+  }
 
   const update = useCallback(
     (next: T | ((previous: T) => T)) => {
-      setValue((previous) => {
-        const resolved = typeof next === "function" ? (next as (prev: T) => T)(previous) : next;
+      setEntry((previous) => {
+        const base = previous.key === key ? previous.value : loadRef.current();
+        const resolved = typeof next === "function" ? (next as (prev: T) => T)(base) : next;
         writeStorage(key, JSON.stringify(resolved));
-        return resolved;
+        return { key, value: resolved };
       });
     },
     [key],
   );
 
-  return [value, update];
+  return [current.value, update];
 }
