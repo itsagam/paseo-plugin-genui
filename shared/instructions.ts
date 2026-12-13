@@ -193,22 +193,36 @@ export const BLOCK_GROUPS: readonly { readonly group: string; readonly blocks: r
 
 export const ALL_BLOCKS: readonly BlockName[] = BLOCK_GROUPS.flatMap((entry) => entry.blocks);
 
-/** A starting point for coding work: leaves out consumer, learning and calendar blocks. */
+/**
+ * The Code work preset: leaves out tool-report, web-timing, image-set, place, planning and learning
+ * blocks. In the order the instructions list them.
+ */
 export const CODE_WORK_HIDDEN: readonly BlockName[] = [
-  "Carousel",
-  "Entity",
+  "Tests",
+  "Coverage",
+  "Pipeline",
+  "Dependencies",
+  "Provenance",
+  "Waterfall",
+  "Treemap",
+  "PullRequest",
+  "Hotspots",
+  "Gallery",
   "ImageSearch",
+  "Entity",
   "Map",
+  "DateInput",
+  "Rating",
+  "Board",
+  "Roadmap",
+  "Estimate",
   "Calendar",
   "CalendarHeatmap",
-  "Gauge",
-  "Sparkline",
-  "Rating",
-  "DateInput",
-  "Timer",
+  "Environments",
+  "Threads",
   "Quiz",
   "Flashcards",
-  "Transcript",
+  "Timer",
 ];
 
 export interface InstructionOptions {

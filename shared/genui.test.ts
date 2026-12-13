@@ -63,7 +63,9 @@ describe("paseo-plugin-genui core, instructions, and gallery", () => {
 
     const codeWork = buildFullInstructions({ webLookups: true, hiddenBlocks: CODE_WORK_HIDDEN });
     expect(codeWork).not.toContain("Flashcards");
+    expect(codeWork).not.toContain("Pipeline(");
     expect(codeWork).toContain("Acceptance(");
+    for (const block of CODE_WORK_HIDDEN) expect(ALL_BLOCKS, block).toContain(block);
   });
 
   it("drops web-only blocks while web lookups are off", () => {

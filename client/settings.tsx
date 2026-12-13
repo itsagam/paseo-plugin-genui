@@ -164,7 +164,7 @@ export function GenUiSettingsScreen({ theme }: PluginSurfaceProps) {
           })}
           <SettingsAction
             label="Presets"
-            hint="Code work leaves out consumer, learning and calendar blocks. Apply to save either."
+            hint={`Code work leaves out ${CODE_WORK_HIDDEN.length} blocks: tool reports, web timings, image sets, places, planning and learning. Apply to save either.`}
             actionLabel="Code work"
             onPress={() => setHiddenDraft([...CODE_WORK_HIDDEN])}
           />
