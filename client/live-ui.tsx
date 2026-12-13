@@ -1,5 +1,11 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { openExternalUrl, usePaseo, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import {
+  openExternalUrl,
+  useAgent,
+  usePaseo,
+  useWorkspaceLayout,
+  type PluginTimelineItemProps,
+} from "@getpaseo/plugin/client";
 import { Icon, copyText, useRevealedText, useToast } from "@getpaseo/plugin/client/react-native";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -522,6 +528,24 @@ export function TimelineBlockItem({
   const paseo = usePaseo();
   const { language, code, complete, fenceIndex, messageId } = item.data;
   const stateKey = `paseo.genui:${agentId}:${messageId ?? timestamp.getTime()}:${fenceIndex}`;
+  const workspaceId = useAgent(agentId, (agent) => agent.workspaceId);
+  const workspaceLayout = useWorkspaceLayout(workspaceId ?? "");
+
+  // Paseo's own file tab resolves relative and Windows paths against the workspace.
+  const openFile = useCallback(
+    (path: string, line?: number) => {
+      if (workspaceId !== null) {
+        try {
+          workspaceLayout.open({ panelId: "paseo/file", params: { path, lineStart: line } });
+          return true;
+        } catch {
+          // The workspace is not on this client; fall through.
+        }
+      }
+      return layout.platform === "web" ? openWorkspaceFile(path) : false;
+    },
+    [workspaceId, workspaceLayout, layout.platform],
+  );
 
   const send = useCallback(
     async (text: string) => {
@@ -541,7 +565,7 @@ export function TimelineBlockItem({
       stateKey={stateKey}
       scope={{ agentId }}
       send={send}
-      openFile={layout.platform === "web" ? openWorkspaceFile : null}
+      openFile={openFile}
       playAudio={playAudio}
       theme={theme}
       compact={layout.compact}

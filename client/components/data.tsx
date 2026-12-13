@@ -831,7 +831,14 @@ export function Tree({ props }: { props: Props }) {
 const PROSE_LANGUAGES = new Set(["markdown", "md", "text", "txt"]);
 
 /** Languages Paseo's highlighter lacks, mapped to the nearest grammar it has. */
-const FENCE_ALIASES: Record<string, string> = { hlsl: "c", glsl: "c", shader: "c", compute: "c", cginc: "c" };
+const FENCE_ALIASES: Record<string, string> = {
+  hlsl: "c",
+  hlslinc: "c",
+  glsl: "c",
+  shader: "c",
+  compute: "c",
+  cginc: "c",
+};
 
 /** A fenced block for the host's Markdown, its fence longer than any backtick run in the code. */
 function fencedCode(code: string, language: string): string {
@@ -915,7 +922,7 @@ export function Snippet({ props }: { props: Props }) {
   const filePath = text(props.path);
   const from = finiteNumber(props.from) ?? 1;
   const code = text(props.code);
-  const lines = code.split("\n");
+  const language = /\.([A-Za-z0-9]+)$/.exec(filePath)?.[1] ?? "";
 
   return (
     <View
@@ -945,35 +952,7 @@ export function Snippet({ props }: { props: Props }) {
           {filePath}:{Math.round(from)}
         </Text>
       </Pressable>
-      <ScrollView horizontal>
-        <View style={{ padding: 10, gap: 1 }}>
-          {lines.map((line, idx) => (
-            <View key={idx} style={{ flexDirection: "row", gap: 10 }}>
-              <Text
-                style={{
-                  width: 34,
-                  textAlign: "right",
-                  color: theme.colors.foregroundMuted,
-                  fontFamily: "monospace",
-                  fontSize: 11.5,
-                }}
-              >
-                {Math.round(from) + idx}
-              </Text>
-              <Text
-                selectable
-                style={{
-                  color: theme.colors.foreground,
-                  fontFamily: "monospace",
-                  fontSize: 12,
-                }}
-              >
-                {line}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </ScrollView>
+      <Markdown>{fencedCode(code, language)}</Markdown>
     </View>
   );
 }
