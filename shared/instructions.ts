@@ -284,8 +284,8 @@ export const BLOCK_GROUPS: readonly { readonly group: string; readonly blocks: r
 export const ALL_BLOCKS: readonly BlockName[] = BLOCK_GROUPS.flatMap((entry) => entry.blocks);
 
 /**
- * The Code work preset: leaves out tool-report, web-timing, image-set, place, planning and learning
- * blocks. In the order the instructions list them.
+ * The Code work preset: leaves out tool-report, web-timing, web-image, place, planning and learning
+ * blocks.
  */
 export const CODE_WORK_HIDDEN: readonly BlockName[] = [
   "Tests",
@@ -296,8 +296,6 @@ export const CODE_WORK_HIDDEN: readonly BlockName[] = [
   "Waterfall",
   "Treemap",
   "PullRequest",
-  "Hotspots",
-  "Gallery",
   "ImageSearch",
   "Entity",
   "Map",
