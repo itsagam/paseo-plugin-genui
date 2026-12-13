@@ -37,7 +37,7 @@ const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[]
     topic: "Text",
     picks: [
       ["Text", ""],
-      ["List", "side notes, caveats, trade-offs, observations, a tone on each"],
+      ["List", "side notes, caveats, trade-offs, observations"],
       ["Callout", "one warning the user must not miss"],
       ["Badge", ""],
       ["Icon", ""],
@@ -46,7 +46,7 @@ const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[]
   {
     topic: "Code",
     picks: [
-      ["Snippet", "lines the user asks to see, or a claim rests on; look them up right before, as edits shift them"],
+      ["Snippet", "lines the user asks to see, or a claim rests on"],
       ["Diagram", "how something works: a flow, a request or render path, a lifecycle"],
       ["Steps", "an ordered sequence or procedure, file:line in each detail"],
       ["Tree", "structure: folders, class maps, nested settings"],
@@ -57,7 +57,7 @@ const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[]
   {
     topic: "Numbers",
     picks: [
-      ["Chart", "values across cases, sizes or time: line for series, bar for categories and ratios"],
+      ["Chart", "values across cases, sizes or time"],
       ["Metric", "2-4 headline numbers, in a Row", ""],
       ["Benchmark", "timings before and after, or A against B"],
       ["SegmentedBar", "shares of one whole", "{label, value, tone?}"],
@@ -76,7 +76,7 @@ const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[]
       ],
       [
         "Findings",
-        "defects still to fix, from a review, lint or a type check; never passed, fixed or rejected items",
+        "defects from a review, lint or a type check",
         "[{severity, title, file?, line?, detail?, fix?, status?: open|fixed|confirmed|rejected}] or Load ESLint JSON, SARIF, tsc output",
       ],
       ["Tests", "a test report; a run that fully passed needs only a sentence"],
@@ -104,7 +104,7 @@ const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[]
     picks: [
       ["Changes", "what you changed, or a commit's changes"],
       ["Commits", "recent commits"],
-      ["Diff", "an edit you propose to existing lines, its - and + lines copied from the real file"],
+      ["Diff", "an edit you propose to existing lines"],
       ["Draft", "new text the user approves before it is written or posted: docs, PR comments, messages", "rendered, with Source and Copy; Load a .md file for long text"],
       [
         "PullRequest",
@@ -126,7 +126,7 @@ const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[]
   {
     topic: "Facts",
     picks: [
-      ["Table", "items compared on several attributes, cells of a few words, numbers or Badges"],
+      ["Table", "items compared on several attributes"],
       ["KeyValue", "a few named values, a settings readout"],
       ["Json", "an API response or a big JSON file", "collapsible; Load() it"],
       ["Timeline", "dated events, a history"],
@@ -138,7 +138,7 @@ const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[]
   {
     topic: "Asking",
     picks: [
-      ["Button", "2-5 options, one Button each"],
+      ["Button", "options to pick from"],
       ["Other", "a free-form answer beside the options", "queued into the reply"],
       ["Form", "more than one question"],
       ["Radio", ""],
@@ -155,7 +155,7 @@ const TOPICS: readonly { readonly topic: string; readonly picks: readonly Pick[]
       ["Decision", "approaches weighed against criteria"],
       ["OptionCards", "options shown as pictures or with details", "{value, title?, detail?, image?, icon?}; a list state picks several"],
       ["Swatches", "colours"],
-      ["Slider", "a calculation's inputs, the result computed live in a Metric"],
+      ["Slider", "a calculation's inputs, the result computed live"],
       ["Stepper", ""],
       ["EditableTable", "amounts per item the user may change"],
       ["FollowUps", "next questions, at the end", "a tap sends one"],
@@ -241,7 +241,7 @@ export function taughtBlocks({ webLookups, hiddenBlocks = [] }: InstructionOptio
 function describe([block, what, shape]: Pick): string {
   let call: string;
   if (block === "app") {
-    call = "```app: a self-contained HTML page (inline CSS/JS, CSS vars --foreground --muted-foreground --border --primary --card; sandboxed, no network)";
+    call = "```app: a self-contained HTML page (inline CSS/JS, CSS vars --foreground --muted-foreground --border --primary --card; sandboxed, no network); it stays in the reply, not render_ui";
   } else {
     const spec = COMPONENTS[block];
     const summary = shape ?? ("summary" in spec ? spec.summary : "");
@@ -280,13 +280,13 @@ const SYNTAX = `## Language
 One statement per line. \`$x = 8\` is state inputs bind to; \`name = expr\` names a value and \`f = (a, b) => expr\` a function; each bare expression renders. JS expressions incl. ** ?: ?? ?. ...spread, destructuring, \`x => { const y = ...; return y }\`, \`\${x}\`, the common list and text methods, Math.*, Object.keys/entries, Number(), String(), JSON.stringify; plus round(x, d), fmt(x, d), sum, Load(path). No if, for or reassignment. Named args go last: Slider($n, 0, 10, label: "N").
 Actions: ${Object.entries(ACTIONS)
   .map(([name, spec]) => callSignature(name, spec))
-  .join(" ")}; a list runs in order; Send posts as the user, with anything queued. A Button's Send text reads as the user's reply. When a reply has several independent choices, give each a Button with Queue and keep Send for the one that finishes it. comments: true lets the user comment on each item, editable: true lets them rewrite it. Plan, Decision, Findings and Form have their own send buttons; add no other.
+  .join(" ")}; a list runs in order; Send posts as the user, with anything queued. When a reply has several independent choices, give each a Button with Queue and keep Send for the one that finishes it. comments: true lets the user comment on each item, editable: true lets them rewrite it. Plan, Decision, Findings and Form have their own send buttons; add no other.
 Icon names (as in icon: "git-branch"): check x plus minus edit copy trash-2 download external-link play pause rotate-ccw search settings git-branch git-merge git-pull-request bug code terminal file-text folder clock calendar mail lock star pin link eye alert-triangle info globe smartphone laptop cloud layers puzzle.`;
 
 function filesSection(extraFolders: readonly string[]): string {
   const extra = extraFolders.length > 0 ? `, under ${extraFolders.join(", ")}` : "";
   return `## Files
-Measure with a command or script, write the result to a file and Load it by the path you wrote it to: never retype numbers or output. Paths in the workspace (relative or absolute), the system temp folder (/tmp in bash, $env:TEMP in PowerShell)${extra} and the user's pasted attachments all read the same from any shell; scratch data in the temp folder stays out of git. Copy any other file into the temp folder first. Load reads JSON/CSV/TSV/JSONL into lists and objects, and other files (a log, tsc output, markdown) as text; Snippet, Image and Compare read files the same way. A new block reads its files afresh, so rewrite a file and show it again.`;
+Save what you run to a file, in the format its block reads, and Load it by the path you wrote it to; never retype values a file or command output holds. Paths in the workspace (relative or absolute), the system temp folder (/tmp in bash, $env:TEMP in PowerShell)${extra} and the user's pasted attachments all read the same from any shell; scratch data in the temp folder stays out of git. Copy any other file into the temp folder first. Load reads JSON/CSV/TSV/JSONL into lists and objects, and other files (a log, tsc output, markdown) as text; Snippet, Image and Compare read files the same way. A new block reads its files afresh, so rewrite a file and show it again.`;
 }
 
 /** A short example and the blocks it needs; shown only when all of them are taught. */
@@ -355,7 +355,7 @@ function examplesSection(taught: ReadonlySet<BlockName>): string {
 
 const INTRO = `# Inline UI
 This chat renders \`\`\`ui blocks as live UI. A reply longer than a few sentences uses them: never a markdown table, a numbered list, pasted output or a code dump. Write them only in replies to the user, never in progress notes, files, commits, PR text or tool input.
-Open with one plain sentence that gives the answer (previews show only text), then one \`\`\`ui block whose root is a single Card; do not restate the card in prose. The user never sees what your tools read: show the file, image or output a claim rests on.
+Open with one plain sentence that gives the answer (previews show only text); the UI carries the rest, so never restate it. Wrap each \`\`\`ui block in one Card. The user never sees what your tools read: show the file, image or output a claim rests on.
 If a block has errors, you get one request to fix it after the turn. The render_ui tool checks a spec before showing it: use it when a spec loads files you have not checked, put the answer sentence in its answer field, and make it the turn's last action.`;
 
 const WEB_LOOKUPS_OFF = "Web lookups are off: https images and Gallery {query} won't load; show workspace files.";
