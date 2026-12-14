@@ -75,6 +75,8 @@ describe("paseo-plugin-genui core, instructions, and gallery", () => {
     expect(full).toContain("- Several steps of work they approve as a whole → Plan.");
     expect(full).toContain("- One value against its range → Gauge or Progress. A trend inside a row → Sparkline.");
     // Within a need, the specific block's line comes before the generic one's.
+    expect(full).toContain("- Options picked by how they look, such as concepts or stills → Carousel, one Card each with its Image, a sentence and a Button.");
+    expect(full.indexOf("→ Carousel, one Card each")).toBeLessThan(full.indexOf("→ OptionCards."));
     expect(full.indexOf("→ OptionCards.")).toBeLessThan(full.indexOf("→ Button, one each."));
     expect(full.indexOf("→ Chart.")).toBeLessThan(full.indexOf("each need words beside them → Table."));
 

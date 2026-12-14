@@ -115,6 +115,7 @@ const NEEDS: readonly { readonly need: string; readonly gate?: string; readonly 
       ],
       [to("Several steps of work they approve as a whole", "Plan")],
       [to("Three or more options with known trade-offs, scored on criteria they may weigh differently", "Decision")],
+      [{ text: "Options picked by how they look, such as concepts or stills → Carousel, one Card each with its Image, a sentence and a Button", blocks: ["Carousel", "Image"] }],
       [to("Options that each need a picture or a sentence", "OptionCards")],
       [to("Options of a few words, or one next action to confirm", "Button", ", one each")],
       [{ text: "A step they take first, then report → one Button for when it's done", blocks: ["Button"] }],
@@ -142,6 +143,7 @@ const FORM_FIELDS: readonly BlockName[] = ["Radio", "Choice", "Select", "Toggle"
 /** [the habit, the blocks the fix needs]: the closing check of the tree. */
 const HABITS: readonly (readonly [string, readonly BlockName[]])[] = [
   ["Buttons for options that needed a sentence (OptionCards)", ["OptionCards"]],
+  ["OptionCards for options picked by how they look (Carousel)", ["Carousel", "Image"]],
   ["Buttons for options that trade off on several criteria (Decision)", ["Decision"]],
   ["words describing a look the user asked about (a capture)", ["Image"]],
   ["an Image with notes on its parts (Hotspots)", ["Hotspots"]],
