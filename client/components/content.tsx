@@ -243,6 +243,7 @@ export function LoadedImageView({
   alt,
   height = 200,
   zoomable = true,
+  caption = true,
   overlay,
 }: {
   src: string;
@@ -250,6 +251,8 @@ export function LoadedImageView({
   height?: number;
   /** Tapping opens the image full size; off where the image sits inside another tap target. */
   zoomable?: boolean;
+  /** Prints `alt` under the image; off where the caller already shows it as a title. */
+  caption?: boolean;
   /** Drawn over the picture itself (not the letterboxing around it), given its size in px. */
   overlay?: (size: { width: number; height: number }) => React.ReactNode;
 }) {
@@ -357,7 +360,7 @@ export function LoadedImageView({
           </View>
         ) : null}
       </View>
-      {alt ? (
+      {alt && caption ? (
         <RNText style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{alt}</RNText>
       ) : null}
       {zoomed ? <ImageLightbox uri={state.url} title={alt ?? src} onClose={() => setZoomed(false)} /> : null}
