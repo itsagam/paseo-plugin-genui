@@ -39,6 +39,11 @@ export interface ParamSpec {
   readonly values?: readonly string[];
   /** For `binding`: the state's required type, checked at compile and evaluation time. */
   readonly holds?: StateKind;
+  /**
+   * Still accepted, so replies written before it was dropped keep rendering, but left out of
+   * signatures and never passed to the component. Retired params go last and are optional.
+   */
+  readonly retired?: boolean;
 }
 
 export interface ComponentSpec {
@@ -221,9 +226,9 @@ export const COMPONENTS = {
     group: "Data",
     params: [
       { name: "mermaid", kind: "string" },
-      { name: "details", kind: "any", optional: true },
+      { name: "details", kind: "any", optional: true, retired: true },
     ],
-    summary: "details {nodeId: text or components} open when that node is clicked",
+    summary: "drawn by the chat's own Mermaid renderer; subgraphs and every diagram type work",
   },
   Slider: {
     group: "Inputs",
@@ -638,7 +643,7 @@ export type ComponentName = keyof typeof COMPONENTS;
 
 /** `Name(a, b?, $state, kind:x|y?)`: how the reference and the gallery write a component's or action's call. */
 export function callSignature(name: string, spec: ComponentSpec): string {
-  const params = spec.params.map((param) => {
+  const params = spec.params.filter((param) => !param.retired).map((param) => {
     let base = param.kind === "binding" ? `$${param.name}` : param.name;
     // Tones are listed once in the reference header; other enums inline their values.
     if (param.kind === "enum" && param.name !== "tone") {

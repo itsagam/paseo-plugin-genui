@@ -458,7 +458,7 @@ const Interpreter = defineClass(
         const props: Record<string, Value> = {};
         spec.params.forEach((param, index) => {
           const arg = argument(call, spec.params, index);
-          if (arg === undefined) return;
+          if (arg === undefined || param.retired) return;
           const value = this.param(param, arg, scope, `${call.name} ${param.name}`, key);
           if (value !== undefined) props[param.name] = value;
         });

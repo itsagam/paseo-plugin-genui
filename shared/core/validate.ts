@@ -214,9 +214,9 @@ function staticKind(expr: Expr): Kind | undefined {
 }
 
 function signature(name: string, spec: ComponentSpec): string {
-  const params = spec.params.map(
-    (param) => `${param.kind === "binding" ? "$" : ""}${param.name}${param.optional ? "?" : ""}`,
-  );
+  const params = spec.params
+    .filter((param) => !param.retired)
+    .map((param) => `${param.kind === "binding" ? "$" : ""}${param.name}${param.optional ? "?" : ""}`);
   return `${name}(${params.join(", ")})`;
 }
 

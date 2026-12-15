@@ -1,67 +1,7 @@
-// Pure logic behind the explaining components (Diagram details, Walkthrough,
-// List, Calendar): no React, no DOM, so it is unit-testable without the host
-// modules.
-import type { Action, UiNode, Value } from "../core/types";
-import { isAction, isNode, isObject, isScalar, list, optionalText, text, tone, type Tone } from "./values";
-
-// ── Diagram details ─────────────────────────────────────────────────────
-
-/** What opens under the diagram for one node: markdown and components, in order. */
-export type DetailPart = string | UiNode;
-
-export interface DiagramDetail {
-  readonly key: string;
-  readonly parts: readonly DetailPart[];
-}
-
-function detailParts(value: Value): DetailPart[] {
-  if (isNode(value)) return [value];
-  if (isScalar(value)) {
-    const body = text(value).trim();
-    return body === "" ? [] : [body];
-  }
-  if (Array.isArray(value)) return value.flatMap((item: Value) => detailParts(item));
-  return [];
-}
-
-/** `{nodeId: text or components}` as details in key order; null when `value` is not such an object. */
-export function parseDetails(value: Value | undefined): DiagramDetail[] | null {
-  if (value === undefined || value === null) return [];
-  if (!isObject(value) || "kind" in value) return null;
-  return Object.entries(value as Readonly<Record<string, Value>>).flatMap(([key, item]) => {
-    const parts = detailParts(item);
-    return key.trim() === "" || parts.length === 0 ? [] : [{ key, parts }];
-  });
-}
-
-/**
- * Mermaid ids its node groups as `<svg id>-<kind>-<node id>-<counter>`
- * (flowchart, state, class and ER nodes) and subgraphs as `<svg id>-<id>`.
- * Returns the node id the diagram's source used, or null.
- */
-export function mermaidNodeId(elementId: string, svgId: string, cluster: boolean): string | null {
-  const prefix = `${svgId}-`;
-  if (svgId === "" || !elementId.startsWith(prefix)) return null;
-  const rest = elementId.slice(prefix.length);
-  if (rest === "") return null;
-  if (cluster) return rest;
-  return /^(?:flowchart|state|classId|entity)-(.+)-\d+$/.exec(rest)?.[1] ?? null;
-}
-
-/**
- * The detail a drawn node opens: the one keyed by its mermaid id, else (for
- * diagrams without ids, like mindmaps) the one keyed by its visible label.
- */
-export function detailFor(details: readonly DiagramDetail[], id: string | null, label: string): DiagramDetail | null {
-  if (id !== null) {
-    const byId = details.find((detail) => detail.key === id);
-    if (byId !== undefined) return byId;
-  }
-  const normalize = (label: string) => label.replace(/\s+/g, " ").trim().toLowerCase();
-  const wanted = normalize(label);
-  if (wanted === "") return null;
-  return details.find((detail) => normalize(detail.key) === wanted) ?? null;
-}
+// Pure logic behind the explaining components (Walkthrough, List, Calendar):
+// no React, no DOM, so it is unit-testable without the host modules.
+import type { Action, Value } from "../core/types";
+import { isAction, isObject, list, optionalText, text, tone, type Tone } from "./values";
 
 // ── Walkthrough ─────────────────────────────────────────────────────────
 

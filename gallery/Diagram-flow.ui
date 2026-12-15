@@ -12,5 +12,5 @@ Card("How a waitlist sign-up is handled", [
     guard
     turnstile
     place
-  end`, {counter: "One SQL statement hands out the next number, so two joins never share a place.", mail: "Sent at once if the daily budget allows; otherwise the hourly cron sends it."})
+  end`)
 ])

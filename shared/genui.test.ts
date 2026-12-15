@@ -11,7 +11,7 @@ import {
   evaluate,
   initialState,
 } from "./core";
-import { COMPONENTS, type ComponentName } from "./core/catalog";
+import { COMPONENTS, componentSignature, type ComponentName } from "./core/catalog";
 import { checkSpec, findFences, renderReplyMarkdown } from "./fallback";
 import { ALL_BLOCKS, buildFullInstructions, CODE_WORK_HIDDEN, GENUI_MARKER } from "./instructions";
 import { splitTimelineMessage } from "./segment";
@@ -147,6 +147,15 @@ describe("paseo-plugin-genui core, instructions, and gallery", () => {
     expect(diagnostics).toEqual([]);
     const buttons = (roots[0]!.props.children as { type: string; props: { label: string } }[]).filter((c) => c.type === "Button");
     expect(buttons.map((b) => b.props.label)).toEqual(["Open docs.google.com", "Go", "Copy"]);
+  });
+
+  it("still renders a Diagram given the node notes it dropped, without teaching or passing them", () => {
+    const compiled = compile('Diagram("flowchart LR\\n  A --> B", {A: "a note"})');
+    expect(compiled.diagnostics).toEqual([]);
+    const { roots, diagnostics } = evaluate(compiled.program!, initialState(compiled.program!));
+    expect(diagnostics).toEqual([]);
+    expect(roots[0]!.props).toEqual({ mermaid: "flowchart LR\n  A --> B" });
+    expect(componentSignature("Diagram")).toMatch(/^Diagram\(mermaid\):/);
   });
 
   it("supports .replace() and .replaceAll() on text", () => {

@@ -20,6 +20,7 @@ import {
   CalendarHeatmap,
   Chart,
   Code,
+  Diagram,
   Diff,
   Gauge,
   Progress,
@@ -44,7 +45,6 @@ import {
   Treemap,
   Waterfall,
 } from "./components/dev";
-import { Diagram } from "./components/diagram";
 import {
   Button,
   ButtonGroup,

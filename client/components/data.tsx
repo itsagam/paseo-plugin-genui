@@ -848,6 +848,11 @@ function fencedCode(code: string, language: string): string {
   return `${fence}${lang}\n${code}\n${fence}`;
 }
 
+/** Mermaid source drawn by the host's Markdown, as the chat draws a mermaid fence. */
+export function Diagram({ props }: { props: Props }) {
+  return <Markdown>{fencedCode(text(props.mermaid), "mermaid")}</Markdown>;
+}
+
 export function Code({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
   const toast = useToast();

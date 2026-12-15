@@ -397,7 +397,7 @@ const EXAMPLES: readonly { readonly needs: readonly BlockName[]; readonly code: 
   {
     needs: ["Diagram", "Steps", "Snippet"],
     code: `Card("How a login is handled", [
-  Diagram("flowchart LR\\n  B[Browser] -->|POST /login| A[loginHandler]\\n  A --> V{password ok?}\\n  V -->|no| E[401]\\n  V -->|yes| S[create session]", {V: "bcrypt compare (login.ts:22)"}),
+  Diagram("flowchart LR\\n  B[Browser] -->|POST /login| A[loginHandler]\\n  A --> V{password ok?}\\n  V -->|no| E[401]\\n  V -->|yes| S[create session]"),
   Steps([{title: "Rate limit", detail: "5 tries a minute per IP (login.ts:14)"}, {title: "Check the password", detail: "a miss returns 401 (login.ts:22)"}]),
   Snippet("src/auth/login.ts", 12, 34)
 ])`,

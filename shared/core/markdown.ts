@@ -588,7 +588,7 @@ function block(node: UiNode): string {
     case "Diff":
       return fence(inline(props.patch), "diff");
     case "Diagram":
-      return diagramMarkdown(inline(props.mermaid), props.details);
+      return fence(inline(props.mermaid), "mermaid");
     case "File": {
       const line = inline(props.line);
       return `\`${inline(props.path)}${line === "" ? "" : `:${line}`}\``;
@@ -1029,35 +1029,6 @@ function placeList(places: readonly Value[], route: boolean): string {
   });
   const order = route && named.length > 1 ? `Route: ${named.map((place) => place.name).join(" → ")}` : "";
   return paragraphs([order, lines.join("\n")]);
-}
-
-/**
- * The label a mermaid source gives node `id` (`crank[Crankset]`, `a((Hub))`,
- * `b{"Ok?"}`), or the id itself.
- */
-function mermaidLabel(source: string, id: string): string {
-  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(`(?:^|[\\s;&>-])${escaped}\\s*[[({>]+\\s*"?([^"\\])}\\n]+?)"?\\s*[\\])}]`, "m").exec(source);
-  return match?.[1]?.trim() || id;
-}
-
-/** The mermaid fence, then each node's detail under the node's label. */
-function diagramMarkdown(source: string, details: Value | undefined): string {
-  const entries = details !== undefined && isPlainObject(details) ? Object.entries(details) : [];
-  return paragraphs([
-    fence(source, "mermaid"),
-    ...entries.map(([id, detail]) => {
-      const parts = (Array.isArray(detail) ? detail : [detail]).map((part) =>
-        hasKind(part, "node") ? block(part) : inline(part).trim(),
-      );
-      const [first = "", ...rest] = parts.filter((part) => part !== "");
-      if (first === "") return "";
-      const label = `**${mermaidLabel(source, id)}**`;
-      // Text joins the label on one line; a component goes under it.
-      const firstIsText = !hasKind(Array.isArray(detail) ? detail[0] : detail, "node");
-      return paragraphs(firstIsText ? [`${label} — ${first}`, ...rest] : [label, first, ...rest]);
-    }),
-  ]);
 }
 
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
